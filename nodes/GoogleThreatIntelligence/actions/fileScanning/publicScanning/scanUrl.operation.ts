@@ -1,0 +1,40 @@
+import type { IExecuteFunctions, INodeExecutionData, INodeProperties } from 'n8n-workflow';
+import { updateDisplayOptions } from 'n8n-workflow';
+
+import { apiRequest } from '../../../transport';
+import { Resource } from '../../../interfaces';
+
+const properties: INodeProperties[] = [
+	{
+		displayName: 'URL',
+		name: 'urlValue',
+		type: 'string',
+		required: true,
+		default: '',
+		placeholder: 'https://example.com',
+		description: 'Full URL to submit for scanning',
+	},
+];
+
+const displayOptions = {
+	show: {
+		resource: ['publicScanning'],
+		operation: ['scanUrl'],
+	},
+};
+
+export const description = updateDisplayOptions(displayOptions, properties);
+
+export async function execute(this: IExecuteFunctions, i: number): Promise<INodeExecutionData[]> {
+	const url = this.getNodeParameter('urlValue', i) as string;
+
+	const response = await apiRequest.call(
+		this,
+		{ method: 'POST', endpoint: '/urls', body: { url } },
+		Resource.PublicScanning,
+	);
+
+	return this.helpers.constructExecutionMetaData(this.helpers.returnJsonArray(response as any), {
+		itemData: { item: i },
+	});
+}
