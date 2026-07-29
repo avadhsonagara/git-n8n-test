@@ -1,0 +1,240 @@
+{
+  "name": "Phishing Email Triage and Response",
+  "nodes": [
+    {
+      "id": "sticky1",
+      "name": "Setup Notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -160,
+        -360
+      ],
+      "parameters": {
+        "width": 640,
+        "height": 300,
+        "content": "## Setup\n1. Attach a **Google Threat Intelligence** credential to the GTI node.\n2. Point the **Block in Zscaler / SEG** HTTP Request node at your real endpoint(s) and auth.\n3. Attach a **Slack** credential and set the SOC channel ID.\n4. Expected webhook body:\n```json\n{ \"sender\": \"attacker@evil.example\", \"body\": \"...click http://evil.example/login ...\" }\n```\n\n### Note on verdict fields\nSame as the IOC Enrichment playbook: `Verdict`/`Threat Score` require GTI's `gti_assessment` object, which needs an `x-tool` header not currently exposed on the Get Domain Report operation. This workflow gates on the always-present `last_analysis_stats.malicious` and `reputation` fields instead."
+      }
+    },
+    {
+      "id": "webhook1",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -160,
+        40
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "phishing-report",
+        "responseMode": "onReceived",
+        "options": {}
+      }
+    },
+    {
+      "id": "code1",
+      "name": "Parse Sender & Domain",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        80,
+        40
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const domainMap = new Map();\nconst urlRegex = /https?:\\/\\/([a-zA-Z0-9.-]+)/g;\n\nfor (const item of $input.all()) {\n  const body = item.json.body ?? item.json;\n  const sender = (body.sender ?? '').trim().toLowerCase();\n  const text = `${body.subject ?? ''} ${body.body ?? ''}`;\n  const domains = new Set();\n\n  const senderDomain = sender.split('@')[1];\n  if (senderDomain) domains.add(senderDomain);\n\n  let match;\n  while ((match = urlRegex.exec(text)) !== null) domains.add(match[1].toLowerCase());\n\n  for (const domain of domains) {\n    if (!domainMap.has(domain)) domainMap.set(domain, new Set());\n    if (sender) domainMap.get(domain).add(sender);\n  }\n}\n\nreturn Array.from(domainMap.entries()).map(([domain, senders]) => ({\n  json: { domain, senderEmails: Array.from(senders) },\n}));"
+      }
+    },
+    {
+      "id": "gti1",
+      "name": "Get Domain Report",
+      "type": "CUSTOM.googleThreatIntelligence",
+      "typeVersion": 1,
+      "position": [
+        320,
+        40
+      ],
+      "parameters": {
+        "resource": "iocEnrichment",
+        "operation": "getDomainReport",
+        "domain": "={{$json.domain}}"
+      },
+      "credentials": {
+        "googleThreatIntelligenceApi": {
+          "id": "REPLACE_ME",
+          "name": "Google Threat Intelligence account"
+        }
+      }
+    },
+    {
+      "id": "code2",
+      "name": "Carry Forward Sender Emails",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        560,
+        40
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "return { json: { ...$json, senderEmails: $('Parse Sender & Domain').item.json.senderEmails } };"
+      }
+    },
+    {
+      "id": "if1",
+      "name": "Is Domain Malicious?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        800,
+        40
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "combinator": "or",
+          "conditions": [
+            {
+              "leftValue": "={{$json.data.attributes.last_analysis_stats.malicious}}",
+              "rightValue": 5,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            },
+            {
+              "leftValue": "={{$json.data.attributes.reputation}}",
+              "rightValue": -10,
+              "operator": {
+                "type": "number",
+                "operation": "lt"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "http1",
+      "name": "Block in Zscaler / SEG",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1040,
+        -60
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.zscaler.example/blockRules",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"domain\": $json.data.id, \"senderEmails\": $json.senderEmails, \"reason\": \"Phishing domain - GTI verdict malicious\" } }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "slack1",
+      "name": "Notify SOC Channel",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        1280,
+        -60
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "select": "channel",
+        "channelId": {
+          "mode": "id",
+          "value": "REPLACE_ME_CHANNEL_ID"
+        },
+        "text": "={{ ':rotating_light: Phishing domain blocked: ' + $json.data.id + ' (senders: ' + $json.senderEmails.join(', ') + ')' }}"
+      },
+      "credentials": {
+        "slackApi": {
+          "id": "REPLACE_ME",
+          "name": "Slack account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Parse Sender & Domain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Sender & Domain": {
+      "main": [
+        [
+          {
+            "node": "Get Domain Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Domain Report": {
+      "main": [
+        [
+          {
+            "node": "Carry Forward Sender Emails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Carry Forward Sender Emails": {
+      "main": [
+        [
+          {
+            "node": "Is Domain Malicious?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Domain Malicious?": {
+      "main": [
+        [
+          {
+            "node": "Block in Zscaler / SEG",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Block in Zscaler / SEG": {
+      "main": [
+        [
+          {
+            "node": "Notify SOC Channel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

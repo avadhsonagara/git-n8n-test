@@ -1,0 +1,205 @@
+{
+  "name": "Public URL Scanning and Automated Blocking",
+  "nodes": [
+    {
+      "id": "sticky1",
+      "name": "Setup Notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -160,
+        -400
+      ],
+      "parameters": {
+        "width": 700,
+        "height": 380,
+        "content": "## Setup\n1. Attach a **Google Threat Intelligence** credential to both GTI nodes.\n2. Point **Block URL in Zscaler** at your real endpoint and auth.\n3. Expected webhook body: `{ \"url\": \"http://suspicious.example/login\" }`\n\n### Design notes\n**Scan URL** only submits and returns an analysis `id` — it has no polling parameters. Polling lives on the separate **Get a URL/File Analysis** operation, so this workflow uses two GTI node calls: **Scan URL** (submit) → **Get a URL/File Analysis** (poll with `waitForCompletion=true`).\n\nThe verdict gate uses the always-present `stats.malicious` count rather than `gti_assessment.verdict`, since Get a URL/File Analysis doesn't expose an x-tool field to request `gti_assessment`."
+      }
+    },
+    {
+      "id": "webhook1",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -160,
+        40
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "url-scan-public",
+        "responseMode": "onReceived",
+        "options": {}
+      }
+    },
+    {
+      "id": "code1",
+      "name": "Sanitize URL",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        80,
+        40
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const body = $json.body ?? $json;\nreturn { json: { url: String(body.url ?? '').trim() } };"
+      }
+    },
+    {
+      "id": "gti1",
+      "name": "Scan URL",
+      "type": "CUSTOM.googleThreatIntelligence",
+      "typeVersion": 1,
+      "position": [
+        320,
+        40
+      ],
+      "parameters": {
+        "resource": "publicScanning",
+        "operation": "scanUrl",
+        "urlValue": "={{$json.url}}"
+      },
+      "credentials": {
+        "googleThreatIntelligenceApi": {
+          "id": "REPLACE_ME",
+          "name": "Google Threat Intelligence account"
+        }
+      }
+    },
+    {
+      "id": "gti2",
+      "name": "Get a URL/File Analysis",
+      "type": "CUSTOM.googleThreatIntelligence",
+      "typeVersion": 1,
+      "position": [
+        560,
+        40
+      ],
+      "parameters": {
+        "resource": "publicScanning",
+        "operation": "getAnalysis",
+        "analysisId": "={{$json.data.id}}",
+        "waitForCompletion": true,
+        "pollInterval": 15,
+        "timeout": 300
+      },
+      "credentials": {
+        "googleThreatIntelligenceApi": {
+          "id": "REPLACE_ME",
+          "name": "Google Threat Intelligence account"
+        }
+      }
+    },
+    {
+      "id": "if1",
+      "name": "Is URL Malicious?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        800,
+        40
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "combinator": "or",
+          "conditions": [
+            {
+              "leftValue": "={{$json.data.attributes.stats.malicious}}",
+              "rightValue": 5,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "http1",
+      "name": "Block URL in Zscaler",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1040,
+        -40
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.zscaler.example/blockRules",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"url\": $json.meta?.url_info?.url ?? $json.data.id, \"reason\": \"Public scan verdict: malicious\" } }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Sanitize URL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sanitize URL": {
+      "main": [
+        [
+          {
+            "node": "Scan URL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Scan URL": {
+      "main": [
+        [
+          {
+            "node": "Get a URL/File Analysis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get a URL/File Analysis": {
+      "main": [
+        [
+          {
+            "node": "Is URL Malicious?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is URL Malicious?": {
+      "main": [
+        [
+          {
+            "node": "Block URL in Zscaler",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

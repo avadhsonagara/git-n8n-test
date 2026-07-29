@@ -123,7 +123,16 @@ export async function apiRequest(
   options: IRequestOptions,
   resource?: Resource,
 ): Promise<unknown> {
-  const { method, endpoint, body, qs, useGtiBase = false, isFormData = false, returnFullResponse = false } = options;
+  const {
+    method,
+    endpoint,
+    body,
+    qs,
+    useGtiBase = false,
+    isFormData = false,
+    formUrlEncoded = false,
+    returnFullResponse = false,
+  } = options;
 
   // Determine base URL
   const isGtiResource =
@@ -142,7 +151,9 @@ export async function apiRequest(
     'x-tool': DEFAULT_X_TOOL,
   };
 
-  if (!isFormData) {
+  if (formUrlEncoded) {
+    headers['Content-Type'] = 'application/x-www-form-urlencoded';
+  } else if (!isFormData) {
     headers['Content-Type'] = 'application/json';
   }
 
@@ -168,11 +179,17 @@ export async function apiRequest(
     returnFullResponse,
     ignoreHttpStatusErrors: true,
     timeout: 120000,
-    json: true,
+    // json:true also drives request-body serialization; disable it for the form-urlencoded
+    // case since the body is already an encoded string. Response parsing is unaffected -
+    // the code below already handles a raw string response via JSON.parse as a fallback.
+    json: !formUrlEncoded,
   };
 
   if (body !== undefined) {
-    requestOptions.body = body;
+    requestOptions.body =
+      formUrlEncoded && body && typeof body === 'object'
+        ? new URLSearchParams(body as Record<string, string>).toString()
+        : body;
   }
 
   // Retry loop with exponential backoff

@@ -163,6 +163,8 @@ export interface IRequestOptions {
   headers?: Record<string, string>;
   useGtiBase?: boolean;
   isFormData?: boolean;
+  /** Sends `body` as application/x-www-form-urlencoded instead of JSON (required by legacy VT v3 endpoints like POST /urls). */
+  formUrlEncoded?: boolean;
   projectId?: string;
   returnFullResponse?: boolean;
 }
