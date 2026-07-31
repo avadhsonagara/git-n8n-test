@@ -30,13 +30,19 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 	const raw = this.getNodeParameter('urlValue', i) as string;
 	const id = utils.encodeUrlForVt(raw);
 
-	const response = (await apiRequest.call(
-		this,
-		{ method: 'GET', endpoint: `/urls/${id}` },
-		Resource.IocEnrichment,
-	)) as IDataObject;
+	try {
+		const response = (await apiRequest.call(
+			this,
+			{ method: 'GET', endpoint: `/urls/${id}` },
+			Resource.IocEnrichment,
+		)) as IDataObject;
 
-	return this.helpers.constructExecutionMetaData(this.helpers.returnJsonArray(response), {
-		itemData: { item: i },
-	});
+		return this.helpers.constructExecutionMetaData(this.helpers.returnJsonArray(response), {
+			itemData: { item: i },
+		});
+	} catch (error) {
+		// The API's own error text embeds the encoded ID (e.g. `URL "aHR0cHM6Ly8..." not
+		// found`) - restore the original URL so the error is actually readable.
+		throw utils.humanizeUrlIdInError(error, id, raw);
+	}
 }

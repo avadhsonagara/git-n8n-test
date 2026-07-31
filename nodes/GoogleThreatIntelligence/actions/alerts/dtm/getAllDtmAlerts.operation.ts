@@ -21,12 +21,12 @@ const properties: INodeProperties[] = [
 				description: 'Filter expression for DTM alerts list',
 			},
 			{
-				displayName: 'Limit',
-				name: 'limit',
+				displayName: 'Page Size',
+				name: 'size',
 				type: 'number',
-				default: 50,
-				typeOptions: { minValue: 1 },
-				description: 'Max number of results to return',
+				default: 20,
+				typeOptions: { minValue: 1, maxValue: 25 },
+				description: 'Number of results returned per page (max 25)',
 			},
 			{
 				displayName: 'Cursor / Page Token',
@@ -51,13 +51,15 @@ export const description = updateDisplayOptions(displayOptions, properties);
 export async function execute(this: IExecuteFunctions, i: number): Promise<INodeExecutionData[]> {
 	const additionalFields = this.getNodeParameter('additionalFields', i, {}) as {
 		filter?: string;
-		limit?: number;
+		size?: number;
 		cursor?: string;
 	};
 
+	// The /dtm/alerts endpoint does not accept "limit" - page size is controlled via "size"
+	// (max 25), alongside filter/cursor for HTTP Link-header-style cursor pagination.
 	const qs: Record<string, string | number | boolean> = {};
 	if (additionalFields.filter?.trim()) qs.filter = additionalFields.filter.trim();
-	if (additionalFields.limit) qs.limit = additionalFields.limit;
+	if (additionalFields.size) qs.size = additionalFields.size;
 	if (additionalFields.cursor?.trim()) qs.cursor = additionalFields.cursor.trim();
 
 	const response = (await apiRequest.call(

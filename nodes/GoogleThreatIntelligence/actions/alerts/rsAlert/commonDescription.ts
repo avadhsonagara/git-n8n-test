@@ -24,8 +24,9 @@ export const rPageSize: INodeProperties = {
 	name: 'pageSize',
 	type: 'number',
 	default: 100,
-	typeOptions: { minValue: 1, maxValue: 1000 },
-	description: 'Max number of items to return per page (max 1000)',
+	// The API itself allows a higher ceiling, but the field is capped at 100 here deliberately.
+	typeOptions: { minValue: 1, maxValue: 100 },
+	description: 'Max number of items to return per page (max 100)',
 };
 
 export const rCursor: INodeProperties = {
@@ -35,3 +36,8 @@ export const rCursor: INodeProperties = {
 	default: '',
 	description: 'Page token for fetching subsequent pages',
 };
+
+/** Builds a /projects/{projectId}/... endpoint path shared by every rsAlert operation. */
+export function rsAlertPath(projectId: string, suffix: string): string {
+	return `/projects/${projectId}/${suffix}`;
+}

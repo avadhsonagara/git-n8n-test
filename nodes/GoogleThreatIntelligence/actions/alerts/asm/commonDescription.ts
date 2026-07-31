@@ -10,11 +10,13 @@ export const rIssueId: INodeProperties = {
 	description: 'The ASM alert/issue identifier (UUID or hash ID)',
 };
 
-export const rProjectIdOverride: INodeProperties = {
-	displayName: 'Project ID Override',
-	name: 'projectId',
+export const rAsmProjectId: INodeProperties = {
+	displayName: 'ASM Project ID',
+	name: 'asmProjectId',
 	type: 'string',
 	default: '',
-	placeholder: 'e.g. my-project-ID',
-	description: 'Override the Project ID sent in the PROJECT-ID header (defaults to credentials Project ID)',
+	placeholder: 'e.g. 25547',
+	// Leaving this blank does not error - it silently queries a different ASM project. See
+	// helpers/utils.ts getAsmExtraHeaders.
+	description: 'The ASM Project ID sent in the PROJECT-ID header for this operation',
 };

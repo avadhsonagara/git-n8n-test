@@ -3,8 +3,9 @@ import type { INodeProperties } from 'n8n-workflow';
 import * as getAllAsmAlerts from './getAllAsmAlerts.operation';
 import * as getAsmAlert from './getAsmAlert.operation';
 import * as updateAsmAlertStatus from './updateAsmAlertStatus.operation';
+import * as getAsmProjects from './getAsmProjects.operation';
 
-export { getAllAsmAlerts, getAsmAlert, updateAsmAlertStatus };
+export { getAllAsmAlerts, getAsmAlert, updateAsmAlertStatus, getAsmProjects };
 
 export const resource: INodeProperties[] = [
 	{
@@ -36,10 +37,18 @@ export const resource: INodeProperties[] = [
 				description: 'Update the status of an ASM alert/issue (Enterprise)',
 				action: 'Update ASM Alert Status',
 			},
+			{
+				name: 'Get ASM Projects',
+				value: 'getAsmProjects',
+				description:
+					'Retrieve the list of Attack Surface Management projects accessible to this API key (Enterprise)',
+				action: 'Get ASM Projects',
+			},
 		],
 		default: 'getAllAsmAlerts',
 	},
 	...getAllAsmAlerts.description,
 	...getAsmAlert.description,
 	...updateAsmAlertStatus.description,
+	...getAsmProjects.description,
 ];

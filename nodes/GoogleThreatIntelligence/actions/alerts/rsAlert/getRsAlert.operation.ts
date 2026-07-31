@@ -23,7 +23,7 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 
 	const response = (await apiRequest.call(
 		this,
-		{ method: 'GET', endpoint: `/projects/${projectId}/alerts/${alertId}`, useGtiBase: true, projectId },
+		{ method: 'GET', endpoint: local.rsAlertPath(projectId, `alerts/${alertId}`), useGtiBase: true, projectId },
 		Resource.RsAlert,
 	)) as { data: unknown };
 

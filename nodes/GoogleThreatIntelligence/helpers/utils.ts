@@ -42,21 +42,12 @@ export async function getProjectId(
   return projectId.trim();
 }
 
-/**
- * Builds the PROJECT-ID header for ASM requests from the "Project ID Override"
- * additionalFields param, falling back to the credential's default Project ID.
- * ASM's Project ID is unrelated to the RS Alert Project ID above.
- */
+/** Builds the PROJECT-ID header for ASM requests from the "asmProjectId" node parameter. */
 export async function getAsmExtraHeaders(
   context: IExecuteFunctions,
   itemIndex: number,
 ): Promise<Record<string, string>> {
-  const additionalFields = context.getNodeParameter('additionalFields', itemIndex, {}) as {
-    projectId?: string;
-  };
-  const credentials = await context.getCredentials('googleThreatIntelligenceApi');
-  const credentialProjectId = (credentials.projectId as string) || '';
-  const projectId = additionalFields.projectId?.trim() || credentialProjectId;
+  const projectId = ((context.getNodeParameter('asmProjectId', itemIndex, '') as string) || '').trim();
 
   return projectId ? { 'PROJECT-ID': projectId } : {};
 }
@@ -102,6 +93,25 @@ export function encodeUrlForVt(url: string): string {
   const base64 = Buffer.from(raw).toString('base64');
   // URL-safe base64: replace + with - and / with _, strip trailing =
   return base64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+/**
+ * GTI/VT error messages for URL lookups sometimes embed the base64 URL-safe encoded ID rather
+ * than the original URL (e.g. `URL "aHR0cHM6Ly8..." not found`) - not human-readable. Mutates
+ * the error's message/description in place, replacing the encoded ID with the original URL, and
+ * returns the same error for convenient re-throwing.
+ */
+export function humanizeUrlIdInError(error: unknown, encodedId: string, originalUrl: string): unknown {
+  if (error && typeof error === 'object') {
+    const err = error as { message?: unknown; description?: unknown };
+    if (typeof err.message === 'string' && err.message.includes(encodedId)) {
+      err.message = err.message.split(encodedId).join(originalUrl);
+    }
+    if (typeof err.description === 'string' && err.description.includes(encodedId)) {
+      err.description = err.description.split(encodedId).join(originalUrl);
+    }
+  }
+  return error;
 }
 
 /**

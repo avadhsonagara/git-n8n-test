@@ -1,4 +1,7 @@
-import type { INodeProperties } from 'n8n-workflow';
+import type { IDataObject, IExecuteFunctions, INodeExecutionData, INodeProperties } from 'n8n-workflow';
+
+import { apiRequest } from '../../../transport';
+import { Resource } from '../../../interfaces';
 
 export const rThreatListId: INodeProperties = {
 	displayName: 'Threat List ID',
@@ -65,13 +68,6 @@ export const threatListAdditionalFieldOptions: INodeProperties[] = [
 		description:
 			'Search modifiers for extra filtering (e.g. gti_score:50+, positives:2+, has:malware_families, has:campaigns)',
 	},
-	{
-		displayName: 'Cursor',
-		name: 'cursor',
-		type: 'string',
-		default: '',
-		description: 'Continue polling from this cursor value',
-	},
 ];
 
 interface ThreatListAdditionalFields {
@@ -79,16 +75,37 @@ interface ThreatListAdditionalFields {
 	iocType?: string;
 	threatListLimit?: number;
 	queryFilter?: string;
-	cursor?: string;
 }
 
-/** Shared response handling for Get Latest / Get Hourly Threat List (identical apart from the endpoint). */
-export function buildThreatListQs(additionalFields: ThreatListAdditionalFields): Record<string, string | number> {
+function buildThreatListQs(additionalFields: ThreatListAdditionalFields): Record<string, string | number> {
 	const qs: Record<string, string | number> = {};
 	if (additionalFields.format && additionalFields.format !== 'json') qs.format = additionalFields.format;
 	if (additionalFields.iocType?.trim()) qs.type = additionalFields.iocType.trim();
 	if (additionalFields.threatListLimit) qs.limit = additionalFields.threatListLimit;
 	if (additionalFields.queryFilter?.trim()) qs.query = additionalFields.queryFilter.trim();
-	if (additionalFields.cursor?.trim()) qs.cursor = additionalFields.cursor.trim();
 	return qs;
+}
+
+/** Shared request + response handling for Get Latest / Get Hourly Threat List. */
+export async function executeThreatList(
+	context: IExecuteFunctions,
+	i: number,
+	endpoint: string,
+	additionalFields: ThreatListAdditionalFields,
+): Promise<INodeExecutionData[]> {
+	const qs = buildThreatListQs(additionalFields);
+
+	const response = (await apiRequest.call(context, { method: 'GET', endpoint, qs }, Resource.FeedIngestion)) as
+		| string
+		| { iocs: IDataObject[] };
+
+	if (typeof response === 'string' || (qs.format && qs.format !== 'json')) {
+		return context.helpers.constructExecutionMetaData(context.helpers.returnJsonArray({ result: response }), {
+			itemData: { item: i },
+		});
+	}
+
+	return context.helpers.constructExecutionMetaData(context.helpers.returnJsonArray(response.iocs), {
+		itemData: { item: i },
+	});
 }

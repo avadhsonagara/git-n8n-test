@@ -47,7 +47,7 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 		this,
 		{
 			method: 'POST',
-			endpoint: `/projects/${projectId}/alerts/${alertId}:${statusAction}`,
+			endpoint: local.rsAlertPath(projectId, `alerts/${alertId}:${statusAction}`),
 			useGtiBase: true,
 			projectId,
 		},

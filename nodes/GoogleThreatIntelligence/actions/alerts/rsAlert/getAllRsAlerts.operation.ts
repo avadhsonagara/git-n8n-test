@@ -55,7 +55,7 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 		this,
 		{
 			method: 'GET',
-			endpoint: `/projects/${projectId}/alerts`,
+			endpoint: local.rsAlertPath(projectId, 'alerts'),
 			qs: {
 				...qs,
 				...(additionalFields.pageSize ? { pageSize: additionalFields.pageSize } : {}),

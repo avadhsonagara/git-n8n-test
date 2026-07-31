@@ -6,17 +6,7 @@ import { utils } from '../../../helpers';
 import { Resource } from '../../../interfaces';
 import * as local from './commonDescription';
 
-const properties: INodeProperties[] = [
-	local.rIssueId,
-	{
-		displayName: 'Additional Fields',
-		name: 'additionalFields',
-		type: 'collection',
-		placeholder: 'Add Field',
-		default: {},
-		options: [local.rProjectIdOverride],
-	},
-];
+const properties: INodeProperties[] = [local.rIssueId, local.rAsmProjectId];
 
 const displayOptions = {
 	show: {

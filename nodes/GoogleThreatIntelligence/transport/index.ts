@@ -108,6 +108,48 @@ const HTTP_ERROR_MESSAGES: Record<number, string> = {
   504: 'Gateway Timeout — the request timed out waiting for the GTI API to respond.',
 };
 
+/**
+ * Builds a clean NodeApiError from a resolved HTTP response, given its status code and however
+ * far the body could be parsed. Handles three distinct shapes uniformly:
+ *  - a structured `{ error: { code, message } }` JSON body (the API's own error format)
+ *  - a JSON body with no `error` field (unexpected shape, but still valid JSON)
+ *  - a non-JSON body (e.g. an HTML error page from a gateway/proxy in front of the API)
+ */
+function buildApiError(
+  context: ExecutionContext,
+  statusCode: number,
+  apiErrorField: { code?: string; message?: string } | undefined,
+  isJson: boolean,
+  rawBody: unknown,
+): NodeApiError {
+  const friendlyMessage = HTTP_ERROR_MESSAGES[statusCode] || `HTTP ${statusCode} error from GTI API.`;
+
+  if (apiErrorField) {
+    return new NodeApiError(context.getNode(), { error: apiErrorField } as unknown as JsonObject, {
+      message: apiErrorField.message || friendlyMessage,
+      description: `GTI API Error${apiErrorField.code ? `: ${apiErrorField.code}` : ''}`,
+      httpCode: String(statusCode),
+    });
+  }
+
+  if (!isJson) {
+    const snippet =
+      typeof rawBody === 'string' ? rawBody.slice(0, 200).replace(/\s+/g, ' ').trim() : '';
+    return new NodeApiError(context.getNode(), { statusCode, body: snippet } as unknown as JsonObject, {
+      message: friendlyMessage,
+      description:
+        'The GTI API returned a non-JSON response (typically an invalid resource path/ID or an upstream gateway error), not a structured API error.' +
+        (snippet ? ` Response started with: "${snippet}"` : ''),
+      httpCode: String(statusCode),
+    });
+  }
+
+  return new NodeApiError(context.getNode(), (rawBody as JsonObject) ?? ({} as JsonObject), {
+    message: friendlyMessage,
+    httpCode: String(statusCode),
+  });
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Core request helper
 // ─────────────────────────────────────────────────────────────────────────────
@@ -176,7 +218,11 @@ export async function apiRequest(
     url: `${baseUrl}${endpoint}`,
     qs: qs as Record<string, string | number | boolean | string[] | number[] | boolean[]>,
     headers,
-    returnFullResponse,
+    // Always fetch the full response internally (regardless of what the caller asked for) so we
+    // always have a real HTTP status code to classify errors by - ignoreHttpStatusErrors means
+    // httpRequest never throws on 4xx/5xx, so without this there is no statusCode available at
+    // all for classifying errors.
+    returnFullResponse: true,
     ignoreHttpStatusErrors: true,
     timeout: 120000,
     // json:true also drives request-body serialization; disable it for the form-urlencoded
@@ -197,80 +243,68 @@ export async function apiRequest(
   let lastError: Error | null = null;
 
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+    let fullResp: { body: unknown; headers: Record<string, any>; statusCode: number };
     try {
-      const response = await this.helpers.httpRequest(requestOptions);
-
-      if (returnFullResponse) {
-        const fullResp = response as { body: unknown; headers: Record<string, any>; statusCode: number };
-        const parsedBody = typeof fullResp.body === 'string' ? JSON.parse(fullResp.body) : fullResp.body;
-
-        if (parsedBody && typeof parsedBody === 'object' && 'error' in parsedBody) {
-          const apiError = parsedBody as { error: { code: string; message: string } };
-          throw new NodeApiError(this.getNode(), apiError as unknown as JsonObject, {
-            message: apiError.error.message,
-            description: `GTI API Error: ${apiError.error.code}`,
-          });
-        }
-
-        return {
-          body: parsedBody,
-          headers: fullResp.headers,
-          statusCode: fullResp.statusCode,
-        };
-      }
-
-      // Parse response if it's a string
-      const parsed = typeof response === 'string' ? JSON.parse(response) : response;
-
-      // Check for API-level errors embedded in a 200 response
-      if (parsed && typeof parsed === 'object' && 'error' in parsed) {
-        const apiError = parsed as { error: { code: string; message: string } };
-        throw new NodeApiError(this.getNode(), apiError as unknown as JsonObject, {
-          message: apiError.error.message,
-          description: `GTI API Error: ${apiError.error.code}`,
-        });
-      }
-
-      return parsed;
+      fullResp = (await this.helpers.httpRequest(requestOptions)) as typeof fullResp;
     } catch (error: unknown) {
-      const err = error as { statusCode?: number; message?: string; description?: string };
-
-      // Handle specific HTTP status codes
-      if (err.statusCode) {
-        const statusCode = err.statusCode;
-        const friendlyMessage =
-          HTTP_ERROR_MESSAGES[statusCode] || `HTTP ${statusCode} error from GTI API.`;
-
-        // Retry on rate limit (429) and server errors (5xx) with 5s, 10s, 15s stepped delays
-        if ((statusCode === 429 || statusCode >= 500) && attempt < MAX_RETRIES) {
-          const delay = (attempt + 1) * 5000; // 1st retry: 5s (5000ms), 2nd retry: 10s (10000ms), 3rd retry: 15s (15000ms)
-          await sleep(delay);
-          lastError = new NodeApiError(this.getNode(), err as unknown as JsonObject, {
-            message: friendlyMessage,
-            description: `Attempt ${attempt + 1}/${MAX_RETRIES + 1} — retrying after ${delay / 1000}s`,
-          });
-          continue;
-        }
-
-        throw new NodeApiError(this.getNode(), err as unknown as JsonObject, {
-          message: friendlyMessage,
-          description: err.description || err.message,
-          httpCode: String(statusCode),
-        });
+      // A genuine transport-level failure (DNS, timeout, connection reset) - there is no HTTP
+      // response at all here, so nothing to classify by status code; retry transient failures,
+      // otherwise surface as-is.
+      if (attempt < MAX_RETRIES) {
+        const delay = (attempt + 1) * 5000;
+        await sleep(delay);
+        lastError = new NodeOperationError(
+          this.getNode(),
+          error instanceof Error ? error : new Error(String(error)),
+          { description: `Attempt ${attempt + 1}/${MAX_RETRIES + 1} — retrying after ${delay / 1000}s` },
+        );
+        continue;
       }
-
-      // NodeApiError already — re-throw
-      if (error instanceof NodeApiError || error instanceof NodeOperationError) {
-        throw error;
-      }
-
-      // Unknown error
       throw new NodeOperationError(
         this.getNode(),
         error instanceof Error ? error : new Error(String(error)),
-        { description: 'Unexpected error communicating with the GTI API.' },
+        { description: 'Failed to reach the GTI API (network/timeout error).' },
       );
     }
+
+    const { statusCode } = fullResp;
+    const rawBody = fullResp.body;
+    let parsedBody: unknown;
+    let isJson = true;
+    if (typeof rawBody === 'string') {
+      try {
+        parsedBody = rawBody.trim() === '' ? undefined : JSON.parse(rawBody);
+      } catch {
+        isJson = false;
+      }
+    } else {
+      parsedBody = rawBody;
+    }
+
+    const apiErrorField =
+      isJson && parsedBody && typeof parsedBody === 'object' && 'error' in (parsedBody as object)
+        ? (parsedBody as { error: { code?: string; message?: string } }).error
+        : undefined;
+    const isSuccess = statusCode >= 200 && statusCode < 300;
+
+    if (isSuccess && !apiErrorField) {
+      // A successful non-JSON body (e.g. CSV/STIX/MISP export formats from the threat list
+      // endpoints) falls back to the raw string, since parsedBody is undefined in that case.
+      if (returnFullResponse) {
+        return { body: isJson ? parsedBody : rawBody, headers: fullResp.headers, statusCode };
+      }
+      return isJson ? parsedBody : rawBody;
+    }
+
+    // Retry on rate limit (429) and server errors (5xx) with 5s, 10s, 15s stepped delays
+    if ((statusCode === 429 || statusCode >= 500) && attempt < MAX_RETRIES) {
+      const delay = (attempt + 1) * 5000;
+      await sleep(delay);
+      lastError = buildApiError(this, statusCode, apiErrorField, isJson, rawBody);
+      continue;
+    }
+
+    throw buildApiError(this, statusCode, apiErrorField, isJson, rawBody);
   }
 
   // All retries exhausted

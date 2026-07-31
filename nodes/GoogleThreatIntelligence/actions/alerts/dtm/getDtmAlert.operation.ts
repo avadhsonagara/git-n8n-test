@@ -1,5 +1,5 @@
 import type { IDataObject, IExecuteFunctions, INodeExecutionData, INodeProperties } from 'n8n-workflow';
-import { updateDisplayOptions } from 'n8n-workflow';
+import { NodeOperationError, updateDisplayOptions } from 'n8n-workflow';
 
 import { apiRequest } from '../../../transport';
 import { Resource } from '../../../interfaces';
@@ -17,7 +17,10 @@ const displayOptions = {
 export const description = updateDisplayOptions(displayOptions, properties);
 
 export async function execute(this: IExecuteFunctions, i: number): Promise<INodeExecutionData[]> {
-	const alertId = (this.getNodeParameter('alertId', i) as string).trim();
+	const alertId = ((this.getNodeParameter('alertId', i) as string) || '').trim();
+	if (!alertId) {
+		throw new NodeOperationError(this.getNode(), 'Alert ID is required.', { itemIndex: i });
+	}
 
 	const response = (await apiRequest.call(
 		this,

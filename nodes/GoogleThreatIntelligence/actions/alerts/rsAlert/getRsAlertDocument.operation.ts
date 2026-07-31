@@ -31,13 +31,13 @@ export const description = updateDisplayOptions(displayOptions, properties);
 export async function execute(this: IExecuteFunctions, i: number): Promise<INodeExecutionData[]> {
 	const projectId = await utils.getProjectId(this, i);
 	const alertId = utils.parseResourceSegment(this.getNodeParameter('alertId', i) as string);
-	const documentId = (this.getNodeParameter('documentId', i) as string).trim();
+	const documentId = utils.parseResourceSegment(this.getNodeParameter('documentId', i) as string);
 
 	const response = (await apiRequest.call(
 		this,
 		{
 			method: 'GET',
-			endpoint: `/projects/${projectId}/alerts/${alertId}/documents/${documentId}`,
+			endpoint: local.rsAlertPath(projectId, `alerts/${alertId}/documents/${documentId}`),
 			useGtiBase: true,
 			projectId,
 		},

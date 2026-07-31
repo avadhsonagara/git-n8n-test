@@ -30,14 +30,7 @@ const properties: INodeProperties[] = [
 			{ name: 'Open (Triaged)', value: 'open_triaged' },
 		],
 	},
-	{
-		displayName: 'Additional Fields',
-		name: 'additionalFields',
-		type: 'collection',
-		placeholder: 'Add Field',
-		default: {},
-		options: [local.rProjectIdOverride],
-	},
+	local.rAsmProjectId,
 ];
 
 const displayOptions = {

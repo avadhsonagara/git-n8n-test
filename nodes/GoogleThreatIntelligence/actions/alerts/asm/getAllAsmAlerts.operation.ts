@@ -17,6 +17,7 @@ const properties: INodeProperties[] = [
 		description:
 			'Search keywords (e.g. collection:name, name:string, entity_type:Domain, severity:5, status_new:open)',
 	},
+	local.rAsmProjectId,
 	{
 		displayName: 'Additional Fields',
 		name: 'additionalFields',
@@ -40,7 +41,6 @@ const properties: INodeProperties[] = [
 				default: '',
 				description: 'Page token for fetching the next page of results (use value from next_page_token)',
 			},
-			local.rProjectIdOverride,
 		],
 	},
 ];

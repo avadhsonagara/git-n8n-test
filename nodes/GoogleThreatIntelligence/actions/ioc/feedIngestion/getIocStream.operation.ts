@@ -7,11 +7,11 @@ import { Resource } from '../../../interfaces';
 const properties: INodeProperties[] = [
 	{
 		displayName: 'Limit',
-		name: 'limit',
+		name: 'resultsLimit',
 		type: 'number',
-		default: 50,
-		typeOptions: { minValue: 1 },
-		description: 'Max number of results to return',
+		default: 10,
+		typeOptions: { minValue: 1, maxValue: 40 },
+		description: 'Max number of results to return (max 40)',
 	},
 	{
 		displayName: 'Additional Fields',
@@ -68,7 +68,7 @@ const displayOptions = {
 export const description = updateDisplayOptions(displayOptions, properties);
 
 export async function execute(this: IExecuteFunctions, i: number): Promise<INodeExecutionData[]> {
-	const limit = this.getNodeParameter('limit', i, 40) as number;
+	const limit = this.getNodeParameter('resultsLimit', i, 40) as number;
 	const additionalFields = this.getNodeParameter('additionalFields', i, {}) as {
 		descriptorsOnly?: boolean;
 		filter?: string;

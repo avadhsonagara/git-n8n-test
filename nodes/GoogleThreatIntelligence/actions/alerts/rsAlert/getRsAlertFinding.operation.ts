@@ -4,6 +4,7 @@ import { updateDisplayOptions } from 'n8n-workflow';
 import { apiRequest } from '../../../transport';
 import { utils } from '../../../helpers';
 import { Resource } from '../../../interfaces';
+import * as local from './commonDescription';
 
 const properties: INodeProperties[] = [
 	{
@@ -32,7 +33,7 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 
 	const response = (await apiRequest.call(
 		this,
-		{ method: 'GET', endpoint: `/projects/${projectId}/findings/${findingId}`, useGtiBase: true, projectId },
+		{ method: 'GET', endpoint: local.rsAlertPath(projectId, `findings/${findingId}`), useGtiBase: true, projectId },
 		Resource.RsAlert,
 	)) as { data: unknown };
 
