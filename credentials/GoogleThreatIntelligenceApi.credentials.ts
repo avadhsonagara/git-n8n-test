@@ -15,8 +15,7 @@ export class GoogleThreatIntelligenceApi implements ICredentialType {
       },
       default: '',
       required: true,
-      description: 'Your Google Threat Intelligence (VirusTotal) API key. Find it at https://www.virustotal.com/gui/my-apikey.',
-      hint: 'Enterprise API key required for premium endpoints (Alerts, ASM, DTM, IOC Stream, Threat Lists, etc.)',
+      hint: 'Enter your GTI Enterprise API key.',
       placeholder: 'Enter your x-apikey value',
     },
     {
@@ -24,8 +23,7 @@ export class GoogleThreatIntelligenceApi implements ICredentialType {
       name: 'projectId',
       type: 'string',
       default: '',
-      description: 'Your organization\'s Google Cloud Project ID assigned by Google Threat Intelligence (e.g. your-project-ID). Required for Alerts, Configurations, and Findings APIs.',
-      hint: 'Found in the URL when accessing GTI Alerts (e.g., project=projects/your-project-id) or provided during onboarding.',
+      hint: 'Enter the Project ID for RS Alerts.',
       placeholder: 'your-project-ID',
     },
   ];

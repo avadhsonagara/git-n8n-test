@@ -15,20 +15,16 @@ const properties: INodeProperties[] = [
 		default: {},
 		options: [
 			{
-				displayName: 'User-Agent (URL)',
-				name: 'urlUserAgent',
-				type: 'string',
-				default: '',
-				description: 'Custom User-Agent header for URL fetching',
-			},
-			{
 				displayName: 'Sandboxes (URL)',
 				name: 'sandboxes',
-				type: 'string',
-				default: '',
-				placeholder: 'e.g. chrome_headless_linux',
-				description:
-					'Specific sandboxes to run the URL in (e.g., chrome_headless_linux for comprehensive observations)',
+				type: 'multiOptions',
+				default: [],
+				options: [
+					{ name: 'Chrome Headless Linux', value: 'chrome_headless_linux' },
+					{ name: 'CAPE Windows', value: 'cape_win' },
+					{ name: 'Zenbox Windows', value: 'zenbox_windows' },
+				],
+				description: 'Select one or more sandboxes to run the URL in',
 			},
 			local.rRetentionPeriodDays,
 			local.rStorageRegion,
@@ -49,8 +45,7 @@ export const description = updateDisplayOptions(displayOptions, properties);
 
 export async function execute(this: IExecuteFunctions, i: number): Promise<INodeExecutionData[]> {
 	const additionalFields = this.getNodeParameter('additionalFields', i, {}) as {
-		urlUserAgent?: string;
-		sandboxes?: string;
+		sandboxes?: string[];
 		retentionPeriodDays?: number;
 		storageRegion?: string;
 		interactionSandbox?: string;
@@ -60,8 +55,7 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 	const url = (this.getNodeParameter('urlValue', i) as string).trim();
 	const body: IDataObject = { url };
 
-	if (additionalFields.urlUserAgent?.trim()) body.user_agent = additionalFields.urlUserAgent.trim();
-	if (additionalFields.sandboxes?.trim()) body.sandboxes = additionalFields.sandboxes.trim();
+	if (additionalFields.sandboxes?.length) body.sandboxes = additionalFields.sandboxes.join(',');
 	if (additionalFields.retentionPeriodDays !== undefined)
 		body.retention_period_days = additionalFields.retentionPeriodDays;
 	if (additionalFields.storageRegion) body.storage_region = additionalFields.storageRegion;
