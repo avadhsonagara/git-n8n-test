@@ -16,7 +16,5 @@ export const rAsmProjectId: INodeProperties = {
 	type: 'string',
 	default: '',
 	placeholder: 'e.g. 25547',
-	// Leaving this blank does not error - it silently queries a different ASM project. See
-	// helpers/utils.ts getAsmExtraHeaders.
 	description: 'The ASM Project ID sent in the PROJECT-ID header for this operation',
 };

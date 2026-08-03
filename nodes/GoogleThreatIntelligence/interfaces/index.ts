@@ -159,7 +159,7 @@ export interface IRequestOptions {
   method: 'GET' | 'POST' | 'PATCH' | 'DELETE' | 'PUT';
   endpoint: string;
   body?: any | FormData;
-  qs?: Record<string, string | number | boolean>;
+  qs?: Record<string, string | number | boolean | string[]>;
   headers?: Record<string, string>;
   useGtiBase?: boolean;
   isFormData?: boolean;
@@ -167,6 +167,8 @@ export interface IRequestOptions {
   formUrlEncoded?: boolean;
   projectId?: string;
   returnFullResponse?: boolean;
+  /** When set, used verbatim as the request URL instead of `${baseUrl}${endpoint}` - `qs` is ignored. For following a Link-header-style "next page" URI that already has all query params baked in. */
+  fullUrl?: string;
 }
 
 export type FormData = import('form-data');

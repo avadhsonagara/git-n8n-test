@@ -8,6 +8,13 @@ import * as local from './commonDescription';
 
 const properties: INodeProperties[] = [
 	{
+		displayName: 'Return All',
+		name: 'returnAll',
+		type: 'boolean',
+		default: false,
+		description: 'Whether to auto-paginate through every page and return all results, instead of just one page',
+	},
+	{
 		displayName: 'Additional Fields',
 		name: 'additionalFields',
 		type: 'collection',
@@ -40,6 +47,7 @@ export const description = updateDisplayOptions(displayOptions, properties);
 
 export async function execute(this: IExecuteFunctions, i: number): Promise<INodeExecutionData[]> {
 	const projectId = await utils.getProjectId(this, i);
+	const returnAll = this.getNodeParameter('returnAll', i, false) as boolean;
 	const additionalFields = this.getNodeParameter('additionalFields', i, {}) as {
 		filter?: string;
 		orderBy?: string;
@@ -51,25 +59,34 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 	if (additionalFields.filter?.trim()) qs.filter = additionalFields.filter.trim();
 	if (additionalFields.orderBy?.trim()) qs.orderBy = additionalFields.orderBy.trim();
 
-	const response = (await apiRequest.call(
-		this,
-		{
-			method: 'GET',
-			endpoint: local.rsAlertPath(projectId, 'alerts'),
-			qs: {
-				...qs,
-				...(additionalFields.pageSize ? { pageSize: additionalFields.pageSize } : {}),
-				...(additionalFields.cursor ? { pageToken: additionalFields.cursor } : {}),
+	const allItems: IDataObject[] = [];
+	let pageToken = additionalFields.cursor?.trim() || undefined;
+	const MAX_PAGES = 1000;
+
+	for (let page = 0; page < MAX_PAGES; page++) {
+		const response = (await apiRequest.call(
+			this,
+			{
+				method: 'GET',
+				endpoint: local.rsAlertPath(projectId, 'alerts'),
+				qs: {
+					...qs,
+					pageSize: additionalFields.pageSize || 100,
+					...(pageToken ? { pageToken } : {}),
+				},
+				useGtiBase: true,
+				projectId,
 			},
-			useGtiBase: true,
-			projectId,
-		},
-		Resource.RsAlert,
-	)) as { alerts?: unknown[]; data?: unknown[] };
+			Resource.RsAlert,
+		)) as { alerts?: unknown[]; data?: unknown[]; nextPageToken?: string };
 
-	const items = (response.alerts ?? response.data ?? []) as IDataObject[];
+		allItems.push(...((response.alerts ?? response.data ?? []) as IDataObject[]));
 
-	return this.helpers.constructExecutionMetaData(this.helpers.returnJsonArray(items), {
+		if (!returnAll || !response.nextPageToken) break;
+		pageToken = response.nextPageToken;
+	}
+
+	return this.helpers.constructExecutionMetaData(this.helpers.returnJsonArray(allItems), {
 		itemData: { item: i },
 	});
 }

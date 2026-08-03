@@ -174,6 +174,7 @@ export async function apiRequest(
     isFormData = false,
     formUrlEncoded = false,
     returnFullResponse = false,
+    fullUrl,
   } = options;
 
   // Determine base URL
@@ -215,8 +216,9 @@ export async function apiRequest(
 
   const requestOptions: IHttpRequestOptions = {
     method: method as IHttpRequestMethods,
-    url: `${baseUrl}${endpoint}`,
-    qs: qs as Record<string, string | number | boolean | string[] | number[] | boolean[]>,
+    url: fullUrl || `${baseUrl}${endpoint}`,
+    // A fullUrl already has all query params baked in from the Link header.
+    qs: fullUrl ? undefined : (qs as Record<string, string | number | boolean | string[] | number[] | boolean[]>),
     headers,
     // Always fetch the full response internally (regardless of what the caller asked for) so we
     // always have a real HTTP status code to classify errors by - ignoreHttpStatusErrors means
