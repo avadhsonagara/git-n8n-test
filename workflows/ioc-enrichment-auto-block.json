@@ -1,0 +1,408 @@
+{
+  "name": "IOC Enrichment and Automated Blocking",
+  "nodes": [
+    {
+      "id": "sticky-notes",
+      "name": "Setup Notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -160,
+        -380
+      ],
+      "parameters": {
+        "width": 620,
+        "height": 340,
+        "content": "## Setup\n1. Attach a **Google Threat Intelligence** credential to all 4 GTI nodes below.\n2. Point the **Block IOC in Zscaler** HTTP Request node at your real Zscaler API endpoint and auth.\n3. POST body expected by the webhook:\n```json\n{ \"iocs\": [ { \"type\": \"ip\", \"value\": \"1.2.3.4\" }, { \"type\": \"domain\", \"value\": \"evil.example\" } ] }\n```\ntype must be one of: ip, domain, url, file\n\n### Note on verdict fields\n`Verdict`/`Threat Score`/`Severity` live in GTI's `gti_assessment` object, which VirusTotal only returns when an `x-tool` header is sent — the IOC Enrichment operations don't currently expose that field. The If node below instead gates on the always-present standard VirusTotal fields (`last_analysis_stats.malicious`, `reputation`)."
+      }
+    },
+    {
+      "id": "webhook1",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -160,
+        60
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ioc-enrichment",
+        "responseMode": "onReceived",
+        "options": {}
+      }
+    },
+    {
+      "id": "code1",
+      "name": "Parse & Deduplicate IOCs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        80,
+        60
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const body = $input.first().json.body ?? $input.first().json;\nconst raw = Array.isArray(body.iocs) ? body.iocs : [];\n\nconst seen = new Set();\nconst out = [];\nfor (const ioc of raw) {\n  if (!ioc || !ioc.type || !ioc.value) continue;\n  const type = String(ioc.type).toLowerCase().trim();\n  const value = String(ioc.value).trim();\n  const key = `${type}:${value.toLowerCase()}`;\n  if (seen.has(key)) continue;\n  seen.add(key);\n  out.push({ json: { type, value } });\n}\nreturn out;"
+      }
+    },
+    {
+      "id": "switch1",
+      "name": "Route by IOC Type",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [
+        320,
+        60
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{$json.type}}",
+                    "rightValue": "ip",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "outputKey": "ip"
+            },
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{$json.type}}",
+                    "rightValue": "domain",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "outputKey": "domain"
+            },
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{$json.type}}",
+                    "rightValue": "url",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "outputKey": "url"
+            },
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{$json.type}}",
+                    "rightValue": "file",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "outputKey": "file"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "gti-ip",
+      "name": "Get IP Report",
+      "type": "CUSTOM.googleThreatIntelligence",
+      "typeVersion": 1,
+      "position": [
+        560,
+        -140
+      ],
+      "parameters": {
+        "resource": "iocEnrichment",
+        "operation": "getIpReport",
+        "ipAddress": "={{$json.value}}"
+      },
+      "credentials": {
+        "googleThreatIntelligenceApi": {
+          "id": "REPLACE_ME",
+          "name": "Google Threat Intelligence account"
+        }
+      }
+    },
+    {
+      "id": "gti-domain",
+      "name": "Get Domain Report",
+      "type": "CUSTOM.googleThreatIntelligence",
+      "typeVersion": 1,
+      "position": [
+        560,
+        -20
+      ],
+      "parameters": {
+        "resource": "iocEnrichment",
+        "operation": "getDomainReport",
+        "domain": "={{$json.value}}"
+      },
+      "credentials": {
+        "googleThreatIntelligenceApi": {
+          "id": "REPLACE_ME",
+          "name": "Google Threat Intelligence account"
+        }
+      }
+    },
+    {
+      "id": "gti-url",
+      "name": "Get URL Report",
+      "type": "CUSTOM.googleThreatIntelligence",
+      "typeVersion": 1,
+      "position": [
+        560,
+        100
+      ],
+      "parameters": {
+        "resource": "iocEnrichment",
+        "operation": "getUrlReport",
+        "urlValue": "={{$json.value}}"
+      },
+      "credentials": {
+        "googleThreatIntelligenceApi": {
+          "id": "REPLACE_ME",
+          "name": "Google Threat Intelligence account"
+        }
+      }
+    },
+    {
+      "id": "gti-file",
+      "name": "Get File Report",
+      "type": "CUSTOM.googleThreatIntelligence",
+      "typeVersion": 1,
+      "position": [
+        560,
+        220
+      ],
+      "parameters": {
+        "resource": "iocEnrichment",
+        "operation": "getFileReport",
+        "fileHash": "={{$json.value}}"
+      },
+      "credentials": {
+        "googleThreatIntelligenceApi": {
+          "id": "REPLACE_ME",
+          "name": "Google Threat Intelligence account"
+        }
+      }
+    },
+    {
+      "id": "merge1",
+      "name": "Merge Reports",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        800,
+        60
+      ],
+      "parameters": {
+        "mode": "append",
+        "numberInputs": 4
+      }
+    },
+    {
+      "id": "if1",
+      "name": "Is IOC Malicious?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        60
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "combinator": "or",
+          "conditions": [
+            {
+              "leftValue": "={{$json.data.attributes.last_analysis_stats.malicious}}",
+              "rightValue": 5,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            },
+            {
+              "leftValue": "={{$json.data.attributes.reputation}}",
+              "rightValue": -10,
+              "operator": {
+                "type": "number",
+                "operation": "lt"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "http1",
+      "name": "Block IOC in Zscaler",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1280,
+        -40
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.zscaler.example/blockRules",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"indicator\": $json.data.id, \"type\": $json.data.type, \"reason\": \"GTI verdict: malicious\" } }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Parse & Deduplicate IOCs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse & Deduplicate IOCs": {
+      "main": [
+        [
+          {
+            "node": "Route by IOC Type",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by IOC Type": {
+      "main": [
+        [
+          {
+            "node": "Get IP Report",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get Domain Report",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get URL Report",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get File Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get IP Report": {
+      "main": [
+        [
+          {
+            "node": "Merge Reports",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Domain Report": {
+      "main": [
+        [
+          {
+            "node": "Merge Reports",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Get URL Report": {
+      "main": [
+        [
+          {
+            "node": "Merge Reports",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Get File Report": {
+      "main": [
+        [
+          {
+            "node": "Merge Reports",
+            "type": "main",
+            "index": 3
+          }
+        ]
+      ]
+    },
+    "Merge Reports": {
+      "main": [
+        [
+          {
+            "node": "Is IOC Malicious?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is IOC Malicious?": {
+      "main": [
+        [
+          {
+            "node": "Block IOC in Zscaler",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

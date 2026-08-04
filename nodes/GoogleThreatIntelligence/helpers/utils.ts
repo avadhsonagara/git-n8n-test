@@ -1,0 +1,324 @@
+import { IExecuteFunctions, NodeOperationError } from 'n8n-workflow';
+import { apiRequest, sleep } from '../transport';
+import { IAnalysisResult, IScanOptions, Resource } from '../interfaces';
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Project ID helper
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Resolves the Google Cloud Project ID for GTI RS Alerts and Findings operations.
+ * Checks node parameter first, then falls back to credential `projectId`.
+ * Throws NodeOperationError if neither is set.
+ */
+export async function getProjectId(
+  context: IExecuteFunctions,
+  itemIndex: number,
+): Promise<string> {
+  let projectId = '';
+  try {
+    projectId = context.getNodeParameter('projectId', itemIndex, '') as string;
+  } catch {
+    // Parameter might not exist on the operation
+  }
+
+  if (!projectId) {
+    const credentials = await context.getCredentials('googleThreatIntelligenceApi');
+    projectId = (credentials.projectId as string) || '';
+  }
+
+  if (!projectId) {
+    throw new NodeOperationError(
+      context.getNode(),
+      'Google Cloud Project ID is required for Google Threat Intelligence RS Alerts and Findings operations.',
+      {
+        itemIndex,
+        description:
+          'Please enter your Google Cloud Project ID in the node parameter or in the Google Threat Intelligence API credential.',
+      },
+    );
+  }
+
+  return projectId.trim();
+}
+
+/** Builds the PROJECT-ID header for ASM requests from the "asmProjectId" node parameter. */
+export async function getAsmExtraHeaders(
+  context: IExecuteFunctions,
+  itemIndex: number,
+): Promise<Record<string, string>> {
+  const projectId = ((context.getNodeParameter('asmProjectId', itemIndex, '') as string) || '').trim();
+
+  return projectId ? { 'PROJECT-ID': projectId } : {};
+}
+
+/**
+ * Accepts either a bare RS Alert/Finding ID or a full resource name
+ * (projects/{project}/alerts/{alert}) and returns just the last segment.
+ */
+export function parseResourceSegment(rawId: string): string {
+  const parts = rawId.trim().split('/');
+  return parts[parts.length - 1] || rawId.trim();
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// IOC / ID normalization helpers
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Extracts the identifier portion from a GTI resource locator value.
+ * Supports plain IDs, URLs (base64 encoding for VT URL lookups), and hashes.
+ */
+export function resolveIocId(value: string, type: 'url' | 'ip' | 'domain' | 'file'): string {
+  const trimmed = value.trim();
+
+  if (type === 'url') {
+    // VT API expects URL-safe base64 without padding
+    return encodeUrlForVt(trimmed);
+  }
+
+  if (type === 'file') {
+    return validateHash(trimmed);
+  }
+
+  return trimmed;
+}
+
+/**
+ * Encodes a URL to VirusTotal URL identifier format:
+ * URL-safe base64 without trailing '=' padding.
+ */
+export function encodeUrlForVt(url: string): string {
+  const raw = url.startsWith('http') ? url : `http://${url}`;
+  const base64 = Buffer.from(raw).toString('base64');
+  // URL-safe base64: replace + with - and / with _, strip trailing =
+  return base64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+/**
+ * GTI/VT error messages for URL lookups sometimes embed the base64 URL-safe encoded ID rather
+ * than the original URL (e.g. `URL "aHR0cHM6Ly8..." not found`) - not human-readable. Mutates
+ * the error's message/description in place, replacing the encoded ID with the original URL, and
+ * returns the same error for convenient re-throwing.
+ */
+export function humanizeUrlIdInError(error: unknown, encodedId: string, originalUrl: string): unknown {
+  if (error && typeof error === 'object') {
+    const err = error as { message?: unknown; description?: unknown };
+    if (typeof err.message === 'string' && err.message.includes(encodedId)) {
+      err.message = err.message.split(encodedId).join(originalUrl);
+    }
+    if (typeof err.description === 'string' && err.description.includes(encodedId)) {
+      err.description = err.description.split(encodedId).join(originalUrl);
+    }
+  }
+  return error;
+}
+
+/**
+ * Validates that a string is a valid MD5, SHA1, or SHA256 hash.
+ * Throws Error if invalid.
+ */
+export function validateHash(hash: string): string {
+  const clean = hash.trim().toLowerCase();
+  if (!/^[a-f0-9]{32}$/.test(clean) && !/^[a-f0-9]{40}$/.test(clean) && !/^[a-f0-9]{64}$/.test(clean)) {
+    throw new Error(
+      `Invalid hash: "${hash}". Must be a valid MD5 (32 chars), SHA1 (40 chars), or SHA256 (64 chars) hex string.`,
+    );
+  }
+  return clean;
+}
+
+/**
+ * Validates an IPv4 or IPv6 address string.
+ */
+export function validateIp(ip: string): string {
+  const clean = ip.trim();
+  // Basic validation — VT will reject invalid IPs with a 400
+  if (!/^[\d.]+$/.test(clean) && !clean.includes(':')) {
+    throw new Error(`Invalid IP address: "${ip}".`);
+  }
+  return clean;
+}
+
+/**
+ * Validates a domain name string (strips protocol/trailing slashes).
+ */
+export function validateDomain(domain: string): string {
+  return domain.trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '').toLowerCase();
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Scan & analysis polling
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Polls the GTI analysis endpoint until the analysis status is 'completed'
+ * or the timeout is reached.
+ */
+export async function pollAnalysis(
+  context: IExecuteFunctions,
+  analysisId: string,
+  isPrivate: boolean,
+  options: IScanOptions,
+  itemIndex: number,
+): Promise<IAnalysisResult> {
+  const { pollInterval, timeout } = options;
+  const endpoint = isPrivate ? `/private/analyses/${analysisId}` : `/analyses/${analysisId}`;
+  const startTime = Date.now();
+  const pollMs = Math.max(pollInterval * 1000, 5000); // min 5 seconds
+  const timeoutMs = timeout * 1000;
+  const resource = isPrivate ? Resource.PrivateScanning : Resource.PublicScanning;
+
+  while (true) {
+    const response = (await apiRequest.call(context, {
+      method: 'GET',
+      endpoint,
+    }, resource)) as { data: IAnalysisResult; meta?: unknown };
+
+    const analysis = response.data;
+
+    if (analysis.attributes.status === 'completed') {
+      return response.meta ? ({ ...analysis, meta: response.meta } as any) : analysis;
+    }
+
+    // Check timeout
+    if (Date.now() - startTime > timeoutMs) {
+      throw new NodeOperationError(
+        context.getNode(),
+        `Analysis ${analysisId} did not complete within ${timeout} seconds. Last status: ${analysis.attributes.status}`,
+        { itemIndex, description: 'Increase the timeout value in the scan options, or check the GTI dashboard for the analysis status.' },
+      );
+    }
+
+    // Wait before next poll
+    await sleep(pollMs);
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Binary data helpers
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Reads binary data from an n8n item and returns it as a Buffer with filename.
+ */
+export async function readBinaryData(
+  context: IExecuteFunctions,
+  itemIndex: number,
+  binaryPropertyName: string,
+): Promise<{ buffer: Buffer; fileName: string; mimeType: string }> {
+  const binaryData = context.helpers.assertBinaryData(itemIndex, binaryPropertyName);
+  const buffer = await context.helpers.getBinaryDataBuffer(itemIndex, binaryPropertyName);
+  return {
+    buffer,
+    fileName: binaryData.fileName ?? 'file',
+    mimeType: binaryData.mimeType ?? 'application/octet-stream',
+  };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Response formatting
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Normalizes a paginated GTI list response to an array of flat objects
+ * merging `id`, `type`, and `attributes` into each item while preserving `meta`.
+ */
+export function flattenGtiObjects(
+  data: unknown,
+  meta?: unknown,
+): Array<any> {
+  if (typeof data === 'object' && data !== null && 'data' in (data as any)) {
+    const obj = data as any;
+    return flattenGtiObjects(obj.data, meta ?? obj.meta);
+  }
+  if (!Array.isArray(data)) {
+    return [flattenSingleObject(data, meta)];
+  }
+  return data.map((item) => flattenSingleObject(item, meta));
+}
+
+/**
+ * Flattens a single GTI object `{ id, type, attributes, ... }` into a flat dict.
+ * Preserves `meta` (such as `file_info` in analysis responses) and all other top-level fields.
+ */
+export function flattenSingleObject(item: unknown, meta?: unknown): any {
+  if (typeof item !== 'object' || item === null) {
+    return { value: item, ...(meta !== undefined ? { meta } : {}) };
+  }
+  const obj = item as any;
+
+  // Handle full response object wrapper { data: { ... }, meta: { ... } }
+  if (
+    'data' in obj &&
+    typeof obj.data === 'object' &&
+    obj.data !== null &&
+    !Array.isArray(obj.data)
+  ) {
+    const responseMeta = meta !== undefined ? meta : obj.meta;
+    const { data: dataContent, ...responseRest } = obj;
+    delete responseRest.meta;
+    const flattenedData = flattenSingleObject(dataContent, responseMeta);
+    return {
+      ...responseRest,
+      ...flattenedData,
+    };
+  }
+
+  const { id, type, attributes, meta: itemMeta, ...rest } = obj;
+  const finalMeta = meta !== undefined ? meta : itemMeta;
+
+  return {
+    ...(id !== undefined ? { id } : {}),
+    ...(type !== undefined ? { type } : {}),
+    ...(typeof attributes === 'object' && attributes !== null ? (attributes as any) : {}),
+    ...rest,
+    ...(finalMeta !== undefined ? { meta: finalMeta } : {}),
+  };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// URL builder utility
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Builds a GTI widget URL for a given IOC.
+ */
+export function buildWidgetUrl(
+  iocType: string,
+  iocId: string,
+  options: { width?: number; height?: number; theme?: string } = {},
+): string {
+  const { width = 400, height = 200, theme = 'light' } = options;
+  const base = 'https://www.virustotal.com/ui/widget';
+  const params = new URLSearchParams({
+    type: iocType,
+    id: iocId,
+    theme,
+    w: String(width),
+    h: String(height),
+  });
+  return `${base}?${params.toString()}`;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Pagination query builder
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Builds query string parameters for VT paginated endpoints.
+ */
+export function buildPaginationQs(
+  limit?: number,
+  cursor?: string,
+  extraQs?: Record<string, string | number | boolean>,
+): Record<string, string | number | boolean> {
+  const qs: Record<string, string | number | boolean> = { ...extraQs };
+  if (limit !== undefined && limit > 0) {
+    qs['limit'] = Math.min(limit, 40); // VT max = 40 per page
+  }
+  if (cursor) {
+    qs['cursor'] = cursor;
+  }
+  return qs;
+}

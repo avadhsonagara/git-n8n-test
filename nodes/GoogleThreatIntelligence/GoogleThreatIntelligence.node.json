@@ -1,0 +1,22 @@
+{
+  "node": "n8n-nodes-google-threat-intelligence.googleThreatIntelligence",
+  "nodeVersion": "1.0",
+  "codexVersion": "1.0",
+  "categories": ["Analytics"],
+  "subcategories": {
+    "Analytics": ["Threat Intelligence"]
+  },
+  "alias": ["GTI", "VirusTotal", "Threat Intel", "IOC", "Malware", "Security"],
+  "resources": {
+    "primaryDocumentation": [
+      {
+        "url": "https://gtidocs.virustotal.com/reference/api-overview"
+      }
+    ],
+    "credentialDocumentation": [
+      {
+        "url": "https://gtidocs.virustotal.com/reference/api-overview"
+      }
+    ]
+  }
+}

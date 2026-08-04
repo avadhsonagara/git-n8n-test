@@ -1,0 +1,193 @@
+{
+  "name": "ASM Issue Incident Response",
+  "nodes": [
+    {
+      "id": "sticky1",
+      "name": "Setup Notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -160,
+        -380
+      ],
+      "parameters": {
+        "width": 680,
+        "height": 360,
+        "content": "## Setup\n1. Attach a **Google Threat Intelligence** credential (with a **Project ID** set — required for ASM) to both GTI nodes.\n2. Attach a **Jira** credential and set the Project key.\n3. n8n processes each returned ASM issue through the rest of the workflow automatically, item by item — no explicit loop/split node is needed.\n\n### Design notes\n- ASM severity is filtered server-side via `severity_gt:1` (strictly-greater-than on a 1-5 scale, expressing \"≥ 2\") — confirmed live against the API: the query executes without error (the tenant currently has no ASM issues to return, so the actual filtering isn't verified against real data yet).\n- **Update ASM Alert Status** → `open_triaged` runs after ticket creation, so the same issue isn't re-ticketed on the next poll.\n- Verify the exact severity field name on a real ASM issue hit (likely `severity`) before relying on the If node below — not confirmed against a live response in this environment."
+      }
+    },
+    {
+      "id": "sched1",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -160,
+        40
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "gti1",
+      "name": "Get All ASM Alerts",
+      "type": "CUSTOM.googleThreatIntelligence",
+      "typeVersion": 1,
+      "position": [
+        80,
+        40
+      ],
+      "parameters": {
+        "resource": "asm",
+        "operation": "getAllAsmAlerts",
+        "searchString": "status_new:open severity_gt:1",
+        "additionalFields": {
+          "pageSize": 50
+        }
+      },
+      "credentials": {
+        "googleThreatIntelligenceApi": {
+          "id": "REPLACE_ME",
+          "name": "Google Threat Intelligence account"
+        }
+      }
+    },
+    {
+      "id": "if1",
+      "name": "Is Severity ≥ 2?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        320,
+        40
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{$json.severity}}",
+              "rightValue": 1,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "jira1",
+      "name": "Create Security Incident",
+      "type": "n8n-nodes-base.jira",
+      "typeVersion": 1,
+      "position": [
+        560,
+        -40
+      ],
+      "parameters": {
+        "resource": "issue",
+        "operation": "create",
+        "project": "SEC",
+        "issueType": "Bug",
+        "summary": "={{ 'ASM Issue: ' + ($json.name ?? $json.uid ?? $json.id) }}",
+        "additionalFields": {
+          "description": "={{ 'Asset UID: ' + ($json.asset_uid ?? $json.uid ?? '') + '\\nSeverity: ' + $json.severity + '\\nDetails: ' + JSON.stringify($json) }}"
+        }
+      },
+      "credentials": {
+        "jiraSoftwareCloudApi": {
+          "id": "REPLACE_ME",
+          "name": "Jira account"
+        }
+      }
+    },
+    {
+      "id": "gti2",
+      "name": "Update ASM Alert Status",
+      "type": "CUSTOM.googleThreatIntelligence",
+      "typeVersion": 1,
+      "position": [
+        800,
+        -40
+      ],
+      "parameters": {
+        "resource": "asm",
+        "operation": "updateAsmAlertStatus",
+        "issueId": "={{$json.uid ?? $json.id}}",
+        "status": "open_triaged"
+      },
+      "credentials": {
+        "googleThreatIntelligenceApi": {
+          "id": "REPLACE_ME",
+          "name": "Google Threat Intelligence account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get All ASM Alerts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get All ASM Alerts": {
+      "main": [
+        [
+          {
+            "node": "Is Severity ≥ 2?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Severity ≥ 2?": {
+      "main": [
+        [
+          {
+            "node": "Create Security Incident",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Create Security Incident": {
+      "main": [
+        [
+          {
+            "node": "Update ASM Alert Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
