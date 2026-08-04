@@ -204,7 +204,25 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 		allItems.push(...((body?.alerts ?? body?.data ?? body?.dtmAlerts ?? (Array.isArray(body) ? body : [])) as IDataObject[]));
 		lastMeta = { ...(body?.meta ?? {}), ...(nextLink ? { next_link: nextLink } : {}) };
 
-		if (!returnAll || !nextLink) break;
+		if (!returnAll) {
+			if (nextLink) {
+				return [
+					{
+						json: { data: allItems, nextPageToken: nextLink },
+						pairedItem: { item: i },
+					},
+				];
+			} else {
+				return [
+					{
+						json: { data: allItems },
+						pairedItem: { item: i },
+					},
+				];
+			}
+		}
+
+		if (!nextLink) break;
 		nextUrl = nextLink;
 	}
 

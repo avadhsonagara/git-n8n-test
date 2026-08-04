@@ -82,7 +82,21 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 
 		allItems.push(...((response.alerts ?? response.data ?? []) as IDataObject[]));
 
-		if (!returnAll || !response.nextPageToken) break;
+		if (!returnAll) {
+			if (response.nextPageToken) {
+				return this.helpers.constructExecutionMetaData(
+					this.helpers.returnJsonArray([{ data: allItems, nextPageToken: response.nextPageToken }]),
+					{ itemData: { item: i } }
+				);
+			} else {
+				return this.helpers.constructExecutionMetaData(
+					this.helpers.returnJsonArray([{ data: allItems }]),
+					{ itemData: { item: i } }
+				);
+			}
+		}
+
+		if (!response.nextPageToken) break;
 		pageToken = response.nextPageToken;
 	}
 

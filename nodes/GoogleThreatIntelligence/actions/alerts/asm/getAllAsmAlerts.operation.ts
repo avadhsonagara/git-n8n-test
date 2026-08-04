@@ -105,7 +105,25 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 				}
 			: undefined;
 
-		if (!returnAll || !lastMeta?.next_page_token) break;
+		if (!returnAll) {
+			if (lastMeta?.next_page_token) {
+				return [
+					{
+						json: { data: allHits, nextPageToken: lastMeta.next_page_token },
+						pairedItem: { item: i },
+					},
+				];
+			} else {
+				return [
+					{
+						json: { data: allHits },
+						pairedItem: { item: i },
+					},
+				];
+			}
+		}
+
+		if (!lastMeta?.next_page_token) break;
 		pageToken = lastMeta.next_page_token;
 	}
 
