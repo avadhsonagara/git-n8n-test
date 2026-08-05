@@ -2,6 +2,7 @@ import type { IDataObject, IExecuteFunctions, INodeExecutionData, INodePropertie
 import { updateDisplayOptions } from 'n8n-workflow';
 
 import { apiRequest } from '../../../transport';
+import { utils } from '../../../helpers';
 import { Resource } from '../../../interfaces';
 
 const properties: INodeProperties[] = [
@@ -11,6 +12,13 @@ const properties: INodeProperties[] = [
 		type: 'boolean',
 		default: false,
 		description: 'Whether to auto-paginate through every page and return all results, instead of just one page',
+	},
+	{
+		displayName: 'Simplify',
+		name: 'simplify',
+		type: 'boolean',
+		default: false,
+		description: 'Whether to return a simplified version of the response instead of the raw data',
 	},
 	{
 		displayName: 'Additional Fields',
@@ -89,6 +97,31 @@ const properties: INodeProperties[] = [
 				description: 'Only return alerts with a maliciousness score greater than or equal to this value (0-100)',
 			},
 			{
+				displayName: 'Search',
+				name: 'search',
+				type: 'string',
+				default: '',
+				placeholder: 'e.g. alert_type:"Compromised Credentials" AND severity:high',
+				description: 'Lucene query string with AND/OR operators',
+			},
+			{
+				displayName: 'Page Size',
+				name: 'size',
+				type: 'number',
+				default: 20,
+				typeOptions: { minValue: 1, maxValue: 25 },
+				description: 'Number of results returned per page (max 25)',
+			},
+		],
+	},
+	{
+		displayName: 'Sort',
+		name: 'sortOptions',
+		type: 'collection',
+		placeholder: 'Add Sort Option',
+		default: {},
+		options: [
+			{
 				displayName: 'Sort By',
 				name: 'sort',
 				type: 'options',
@@ -111,22 +144,6 @@ const properties: INodeProperties[] = [
 					{ name: 'Descending', value: 'desc' },
 				],
 			},
-			{
-				displayName: 'Search',
-				name: 'search',
-				type: 'string',
-				default: '',
-				placeholder: 'e.g. alert_type:"Compromised Credentials" AND severity:high',
-				description: 'Lucene query string with AND/OR operators',
-			},
-			{
-				displayName: 'Page Size',
-				name: 'size',
-				type: 'number',
-				default: 20,
-				typeOptions: { minValue: 1, maxValue: 25 },
-				description: 'Number of results returned per page (max 25)',
-			},
 		],
 	},
 ];
@@ -142,6 +159,7 @@ export const description = updateDisplayOptions(displayOptions, properties);
 
 export async function execute(this: IExecuteFunctions, i: number): Promise<INodeExecutionData[]> {
 	const returnAll = this.getNodeParameter('returnAll', i, false) as boolean;
+	const simplify = this.getNodeParameter('simplify', i, false) as boolean;
 	const additionalFields = this.getNodeParameter('additionalFields', i, {}) as {
 		status?: string[];
 		severity?: string[];
@@ -149,10 +167,12 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 		since?: string;
 		until?: string;
 		mscoreGte?: number;
-		sort?: string;
-		order?: string;
 		search?: string;
 		size?: number;
+	};
+	const sortOptions = this.getNodeParameter('sortOptions', i, {}) as {
+		sort?: string;
+		order?: string;
 	};
 
 	// The /dtm/alerts endpoint has no generic "filter" param - each of these is a dedicated,
@@ -164,8 +184,8 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 	if (additionalFields.since) qs.since = additionalFields.since;
 	if (additionalFields.until) qs.until = additionalFields.until;
 	if (additionalFields.mscoreGte) qs.mscore_gte = additionalFields.mscoreGte;
-	if (additionalFields.sort) qs.sort = additionalFields.sort;
-	if (additionalFields.order) qs.order = additionalFields.order;
+	if (sortOptions.sort) qs.sort = sortOptions.sort;
+	if (sortOptions.order) qs.order = sortOptions.order;
 
 	// "status", "severity", and "alert_type" are all repeatable (e.g. status=new&status=escalated)
 	// - the API rejects the bracket-notation array serialization n8n's default qs handling
@@ -200,7 +220,8 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 		const match = linkHeader.match(/<([^>]+)>;\s*rel="next"/i);
 		const nextLink = match?.[1];
 
-		allItems.push(...((body?.alerts ?? body?.data ?? body?.dtmAlerts ?? (Array.isArray(body) ? body : [])) as IDataObject[]));
+		const items = (body?.alerts ?? body?.data ?? body?.dtmAlerts ?? (Array.isArray(body) ? body : [])) as IDataObject[];
+		allItems.push(...(simplify ? items.map((it) => utils.simplifyDtmAlert(it)) : items));
 		lastMeta = { ...(body?.meta ?? {}), ...(nextLink ? { next_link: nextLink } : {}) };
 
 		if (!returnAll || !nextLink) {

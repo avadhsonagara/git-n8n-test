@@ -15,6 +15,13 @@ const properties: INodeProperties[] = [
 		description: 'Whether to auto-paginate through every page and return all results, instead of just one page',
 	},
 	{
+		displayName: 'Simplify',
+		name: 'simplify',
+		type: 'boolean',
+		default: false,
+		description: 'Whether to return a simplified version of the response instead of the raw data',
+	},
+	{
 		displayName: 'Additional Fields',
 		name: 'additionalFields',
 		type: 'collection',
@@ -36,6 +43,7 @@ export const description = updateDisplayOptions(displayOptions, properties);
 export async function execute(this: IExecuteFunctions, i: number): Promise<INodeExecutionData[]> {
 	const projectId = await utils.getProjectId(this, i);
 	const returnAll = this.getNodeParameter('returnAll', i, false) as boolean;
+	const simplify = this.getNodeParameter('simplify', i, false) as boolean;
 	const additionalFields = this.getNodeParameter('additionalFields', i, {}) as {
 		filter?: string;
 		pageSize?: number;
@@ -66,7 +74,7 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 		)) as { findings?: unknown[]; data?: unknown[]; nextPageToken?: string };
 
 		const items = (response.findings ?? response.data ?? []) as IDataObject[];
-		allItems.push(...items);
+		allItems.push(...(simplify ? items.map((it) => utils.simplifyRsFinding(it)) : items));
 
 		if (!returnAll || !response.nextPageToken) {
 			break;

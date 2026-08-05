@@ -26,6 +26,13 @@ const properties: INodeProperties[] = [
 		description: 'Whether to auto-paginate through every page and return all results, instead of just one page',
 	},
 	{
+		displayName: 'Simplify',
+		name: 'simplify',
+		type: 'boolean',
+		default: false,
+		description: 'Whether to return a simplified version of the response instead of the raw data',
+	},
+	{
 		displayName: 'Additional Fields',
 		name: 'additionalFields',
 		type: 'collection',
@@ -63,6 +70,7 @@ export const description = updateDisplayOptions(displayOptions, properties);
 
 export async function execute(this: IExecuteFunctions, i: number): Promise<INodeExecutionData[]> {
 	const returnAll = this.getNodeParameter('returnAll', i, false) as boolean;
+	const simplify = this.getNodeParameter('simplify', i, false) as boolean;
 	const additionalFields = this.getNodeParameter('additionalFields', i, {}) as {
 		pageSize?: number;
 		pageToken?: string;
@@ -95,7 +103,8 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 			data?: unknown[];
 		};
 
-		allHits.push(...((response.result?.hits ?? response.hits ?? response.data ?? []) as IDataObject[]));
+		const hits = (response.result?.hits ?? response.hits ?? response.data ?? []) as IDataObject[];
+		allHits.push(...(simplify ? hits.map((h) => utils.simplifyAsmAlert(h)) : hits));
 		lastMeta = response.result
 			? {
 					total_hits: response.result.total_hits,

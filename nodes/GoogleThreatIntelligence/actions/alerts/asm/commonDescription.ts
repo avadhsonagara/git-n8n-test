@@ -11,10 +11,26 @@ export const rIssueId: INodeProperties = {
 };
 
 export const rAsmProjectId: INodeProperties = {
-	displayName: 'ASM Project ID',
+	displayName: 'ASM Project',
 	name: 'asmProjectId',
-	type: 'string',
-	default: '',
-	placeholder: 'e.g. 25547',
+	type: 'resourceLocator',
+	default: { mode: 'list', value: '' },
 	description: 'The ASM Project ID sent in the PROJECT-ID header for this operation',
+	modes: [
+		{
+			displayName: 'From List',
+			name: 'list',
+			type: 'list',
+			typeOptions: {
+				searchListMethod: 'searchAsmProjects',
+				searchable: false,
+			},
+		},
+		{
+			displayName: 'ID',
+			name: 'id',
+			type: 'string',
+			placeholder: 'e.g. 25547',
+		},
+	],
 };

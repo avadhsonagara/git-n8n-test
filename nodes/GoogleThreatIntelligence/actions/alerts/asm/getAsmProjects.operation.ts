@@ -20,10 +20,9 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 		this,
 		{ method: 'GET', endpoint: '/asm/projects' },
 		Resource.ASM,
-	)) as { result?: unknown[]; data?: unknown[] };
+	)) as { result?: IDataObject[] };
 
-	// Response: { result: [...] }
-	const items = (response.result ?? response.data ?? []) as IDataObject[];
+	const items = response.result ?? [];
 
 	return this.helpers.constructExecutionMetaData(this.helpers.returnJsonArray(items), {
 		itemData: { item: i },

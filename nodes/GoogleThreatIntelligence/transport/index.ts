@@ -81,7 +81,7 @@ export async function getGtiAccessToken(
     const err = error as Error;
     throw new NodeOperationError(
       context.getNode(),
-      `GTI OAuth token exchange failed: ${err.message || String(error)}`,
+      `GTI OAuth token exchange did not complete: ${err.message || String(error)}`,
       {
         description:
           'Ensure your GTI API key is valid and authorized for Google Threat Intelligence APIs.',
@@ -101,7 +101,7 @@ const HTTP_ERROR_MESSAGES: Record<number, string> = {
   404: 'Not Found — the requested resource does not exist in the Google Threat Intelligence database.',
   409: 'Conflict — the resource already exists or there is a state conflict.',
   429: 'Too Many Requests — you have exceeded the API rate limit. Consider increasing the poll interval or upgrading your API plan.',
-  500: 'Internal Server Error — the GTI API encountered an unexpected error. Please retry.',
+  500: 'Internal Server Error — the GTI API encountered an unexpected issue. Please retry.',
   502: 'Bad Gateway — the GTI API returned an invalid response from an upstream server.',
   503: 'Service Unavailable — the GTI API is temporarily unavailable. Please retry later.',
   504: 'Gateway Timeout — the request timed out waiting for the GTI API to respond.',
@@ -121,12 +121,12 @@ function buildApiError(
   isJson: boolean,
   rawBody: unknown,
 ): NodeApiError {
-  const friendlyMessage = HTTP_ERROR_MESSAGES[statusCode] || `HTTP ${statusCode} error from GTI API.`;
+  const friendlyMessage = HTTP_ERROR_MESSAGES[statusCode] || `HTTP ${statusCode} response from GTI API.`;
 
   if (apiErrorField) {
     return new NodeApiError(context.getNode(), { error: apiErrorField } as unknown as JsonObject, {
       message: apiErrorField.message || friendlyMessage,
-      description: `GTI API Error${apiErrorField.code ? `: ${apiErrorField.code}` : ''}`,
+      description: `GTI API code${apiErrorField.code ? `: ${apiErrorField.code}` : ''}`,
       httpCode: String(statusCode),
     });
   }
@@ -137,7 +137,7 @@ function buildApiError(
     return new NodeApiError(context.getNode(), { statusCode, body: snippet } as unknown as JsonObject, {
       message: friendlyMessage,
       description:
-        'The GTI API returned a non-JSON response (typically an invalid resource path/ID or an upstream gateway error), not a structured API error.' +
+        'The GTI API returned a non-JSON response (typically an invalid resource path/ID or an upstream gateway issue), not a structured API response.' +
         (snippet ? ` Response started with: "${snippet}"` : ''),
       httpCode: String(statusCode),
     });
@@ -264,7 +264,7 @@ export async function apiRequest(
       throw new NodeOperationError(
         this.getNode(),
         error instanceof Error ? error : new Error(String(error)),
-        { description: 'Failed to reach the GTI API (network/timeout error).' },
+        { description: 'Could not reach the GTI API (network/timeout).' },
       );
     }
 
@@ -309,7 +309,7 @@ export async function apiRequest(
   }
 
   // All retries exhausted
-  throw lastError ?? new NodeOperationError(this.getNode(), new Error('All retry attempts failed.'));
+  throw lastError ?? new NodeOperationError(this.getNode(), new Error('All retry attempts were unsuccessful.'));
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -461,7 +461,7 @@ export async function uploadFile(
     if (parsed?.error) {
       throw new NodeApiError(this.getNode(), parsed as unknown as JsonObject, {
         message: parsed.error.message,
-        description: `GTI File Upload Error: ${parsed.error.code}`,
+        description: `GTI file upload code: ${parsed.error.code}`,
         itemIndex,
       });
     }
@@ -472,7 +472,7 @@ export async function uploadFile(
     throw new NodeOperationError(
       this.getNode(),
       error instanceof Error ? error : new Error(String(error)),
-      { itemIndex, description: 'Failed to upload file to GTI API.' },
+      { itemIndex, description: 'Could not upload file to GTI API.' },
     );
   }
 }

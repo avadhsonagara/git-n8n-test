@@ -1,6 +1,14 @@
-import type { IExecuteFunctions, INodeExecutionData, INodeType, INodeTypeDescription } from 'n8n-workflow';
+import type {
+	IExecuteFunctions,
+	ILoadOptionsFunctions,
+	INodeExecutionData,
+	INodeListSearchResult,
+	INodeType,
+	INodeTypeDescription,
+} from 'n8n-workflow';
 
 import { router } from './actions/router';
+import { apiRequest } from './transport';
 
 import { resource as iocEnrichment } from './actions/ioc/iocEnrichment/IocEnrichment.resource';
 import { resource as vulnerability } from './actions/vulnerability/Vulnerability.resource';
@@ -97,6 +105,25 @@ export class GoogleThreatIntelligence implements INodeType {
 			...feedIngestion,
 			...rsAlert,
 		],
+	};
+
+	methods = {
+		listSearch: {
+			async searchAsmProjects(this: ILoadOptionsFunctions): Promise<INodeListSearchResult> {
+				// Each project is { id: number, name: string, ... }.
+				const response = (await apiRequest.call(
+					this,
+					{ method: 'GET', endpoint: '/asm/projects' },
+					Resource.ASM,
+				)) as { result?: Array<{ id: number; name: string }> };
+
+				const items = response.result ?? [];
+
+				return {
+					results: items.map((p) => ({ name: p.name, value: String(p.id) })),
+				};
+			},
+		},
 	};
 
 	async execute(this: IExecuteFunctions): Promise<INodeExecutionData[][]> {
