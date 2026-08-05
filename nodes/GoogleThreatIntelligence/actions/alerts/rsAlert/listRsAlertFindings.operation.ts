@@ -87,9 +87,11 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 
 	const hasMeta = Object.keys(lastMeta).length > 0;
 
+	// n8n's output view only renders `json` - a sibling `meta` key on the item is invisible in
+	// the UI and unreachable via expressions, so the continuation token is nested inside `json`
+	// instead, under a key that won't collide with the API's own fields.
 	return allItems.map((item) => ({
-		json: item,
-		...(hasMeta ? { meta: lastMeta } : {}),
+		json: hasMeta ? { ...item, _pagination: lastMeta } : item,
 		pairedItem: { item: i },
 	}));
 }

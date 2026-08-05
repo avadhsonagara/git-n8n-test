@@ -75,6 +75,22 @@ const properties: INodeProperties[] = [
 				],
 			},
 			{
+				displayName: 'Monitor ID',
+				name: 'monitorId',
+				type: 'string',
+				default: '',
+				placeholder: 'e.g. c4fbb52bqsiatib6i4gg or c4fbb52bqsiatib6i4gg,c4fbb52bqsiatib6i4hh',
+				description: 'Filter by monitor ID(s) - comma-separated list to filter by multiple monitors',
+			},
+			{
+				displayName: 'Tags',
+				name: 'tags',
+				type: 'string',
+				default: '',
+				placeholder: 'e.g. urgent,vip-brand',
+				description: 'Filter by alert tag(s) - comma-separated list to filter by multiple tags',
+			},
+			{
 				displayName: 'Since',
 				name: 'since',
 				type: 'dateTime',
@@ -108,9 +124,18 @@ const properties: INodeProperties[] = [
 				displayName: 'Page Size',
 				name: 'size',
 				type: 'number',
-				default: 20,
+				default: 25,
 				typeOptions: { minValue: 1, maxValue: 25 },
 				description: 'Number of results returned per page (max 25)',
+			},
+			{
+				displayName: 'Next Page Token',
+				name: 'pageToken',
+				type: 'string',
+				default: '',
+				placeholder: 'e.g. d9pgg6ehu2oc73bikkcg',
+				description:
+					'Continue from a previous run\'s "_pagination.nextPageToken" output. The API only allows this parameter alone, so every other filter/sort field above is ignored when this is set.',
 			},
 		],
 	},
@@ -164,11 +189,14 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 		status?: string[];
 		severity?: string[];
 		alertType?: string[];
+		monitorId?: string;
+		tags?: string;
 		since?: string;
 		until?: string;
 		mscoreGte?: number;
 		search?: string;
 		size?: number;
+		pageToken?: string;
 	};
 	const sortOptions = this.getNodeParameter('sortOptions', i, {}) as {
 		sort?: string;
@@ -187,27 +215,42 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 	if (sortOptions.sort) qs.sort = sortOptions.sort;
 	if (sortOptions.order) qs.order = sortOptions.order;
 
-	// "status", "severity", and "alert_type" are all repeatable (e.g. status=new&status=escalated)
-	// - the API rejects the bracket-notation array serialization n8n's default qs handling
-	// produces ("status[0] is not a supported query parameter"), so build the repeated params
-	// manually and append them to the endpoint path.
+	// "status", "severity", "alert_type", "monitor_id", and "tags" are all repeatable (e.g.
+	// status=new&status=escalated) - the API rejects the bracket-notation array serialization
+	// n8n's default qs handling produces ("status[0] is not a supported query parameter"), so
+	// build the repeated params manually and append them to the endpoint path.
+	const monitorIds = additionalFields.monitorId?.split(',').map((v) => v.trim()).filter(Boolean) ?? [];
+	const tags = additionalFields.tags?.split(',').map((v) => v.trim()).filter(Boolean) ?? [];
 	const repeatedParams = [
 		...(additionalFields.status ?? []).map((v) => `status=${encodeURIComponent(v)}`),
 		...(additionalFields.severity ?? []).map((v) => `severity=${encodeURIComponent(v)}`),
 		...(additionalFields.alertType ?? []).map((v) => `alert_type=${encodeURIComponent(v)}`),
+		...monitorIds.map((v) => `monitor_id=${encodeURIComponent(v)}`),
+		...tags.map((v) => `tags=${encodeURIComponent(v)}`),
 	].join('&');
 	const baseEndpoint = repeatedParams ? `/dtm/alerts?${repeatedParams}` : '/dtm/alerts';
 
 	const allItems: IDataObject[] = [];
 	let nextUrl: string | undefined;
+	let firstEndpoint = baseEndpoint;
+	let firstQs = qs;
 	let lastMeta: IDataObject = {};
+
+	// The API only permits `page` on its own (per the docs: "no other query parameters permitted
+	// with page") - a manual continuation token from a previous run's "_pagination.nextPageToken"
+	// bypasses every filter/sort field above.
+	const pageToken = additionalFields.pageToken?.trim();
+	if (pageToken) {
+		firstEndpoint = `/dtm/alerts?page=${encodeURIComponent(pageToken)}`;
+		firstQs = {};
+	}
 
 	while (true) {
 		const response = (await apiRequest.call(
 			this,
 			nextUrl
 				? { method: 'GET', endpoint: '', fullUrl: nextUrl, returnFullResponse: true }
-				: { method: 'GET', endpoint: baseEndpoint, qs, returnFullResponse: true },
+				: { method: 'GET', endpoint: firstEndpoint, qs: firstQs, returnFullResponse: true },
 			Resource.DTM,
 		)) as { body: any; headers: Record<string, any> };
 
@@ -215,14 +258,17 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 		const responseHeaders = response.headers ?? {};
 
 		// The docs explicitly say to follow the Link header's next-page URI verbatim rather than
-		// reconstructing a cursor/page param by hand - it may bake in more than just pagination.
+		// reconstructing a cursor/page param by hand - it may bake in more than just pagination, so
+		// the full URL still drives the actual request; only the bare `page` token gets surfaced to
+		// the user, matching the plain-token continuation field every other operation exposes.
 		const linkHeader = (responseHeaders['link'] || responseHeaders['Link'] || '') as string;
 		const match = linkHeader.match(/<([^>]+)>;\s*rel="next"/i);
 		const nextLink = match?.[1];
+		const nextPageToken = nextLink ? (new URL(nextLink).searchParams.get('page') ?? undefined) : undefined;
 
 		const items = (body?.alerts ?? body?.data ?? body?.dtmAlerts ?? (Array.isArray(body) ? body : [])) as IDataObject[];
 		allItems.push(...(simplify ? items.map((it) => utils.simplifyDtmAlert(it)) : items));
-		lastMeta = { ...(body?.meta ?? {}), ...(nextLink ? { next_link: nextLink } : {}) };
+		lastMeta = nextPageToken ? { nextPageToken } : {};
 
 		if (!returnAll || !nextLink) {
 			break;
@@ -233,9 +279,11 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 
 	const hasMeta = Object.keys(lastMeta).length > 0;
 
+	// n8n's output view only renders `json` - a sibling `meta` key on the item is invisible in
+	// the UI and unreachable via expressions, so the continuation link is nested inside `json`
+	// instead, under a key that won't collide with the API's own fields.
 	return allItems.map((item) => ({
-		json: item,
-		...(hasMeta ? { meta: lastMeta } : {}),
+		json: hasMeta ? { ...item, _pagination: lastMeta } : item,
 		pairedItem: { item: i },
 	}));
 }
