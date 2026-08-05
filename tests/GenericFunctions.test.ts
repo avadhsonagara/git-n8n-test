@@ -10,6 +10,7 @@ import {
   getProjectId,
 } from '../nodes/GoogleThreatIntelligence/helpers/utils';
 import { apiRequest, uploadFile } from '../nodes/GoogleThreatIntelligence/transport';
+import { testGoogleThreatIntelligenceApi } from '../nodes/GoogleThreatIntelligence/GoogleThreatIntelligence.node';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // encodeUrlForVt
@@ -396,5 +397,135 @@ describe('uploadFile', () => {
     expect(capturedOptions.url).toContain('/files');
     expect(capturedOptions.body).toBeInstanceOf(FormData);
     expect(capturedOptions.headers['x-apikey']).toBe('dummy-api-key');
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// testGoogleThreatIntelligenceApi
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe('testGoogleThreatIntelligenceApi', () => {
+  let mockContext: any;
+
+  const makeCred = (data: any): any => ({
+    id: '1',
+    name: 'Google Threat Intelligence API',
+    type: 'googleThreatIntelligenceApi',
+    data,
+  });
+
+  beforeEach(() => {
+    mockContext = {
+      helpers: {
+        request: jest.fn(),
+      },
+    };
+  });
+
+  it('fails if the API Key / RS Alert token exchange fails', async () => {
+    mockContext.helpers.request.mockRejectedValueOnce(new Error('Unauthorized'));
+
+    const result = await testGoogleThreatIntelligenceApi.call(
+      mockContext,
+      makeCred({ apiKey: 'invalid-key' }),
+    );
+
+    expect(result.status).toBe('Error');
+    expect(result.message).toContain('API Key check failed');
+  });
+
+  it('succeeds when API Key is valid and no Project ID is provided', async () => {
+    mockContext.helpers.request.mockResolvedValueOnce({ access_token: 'fake-token' }); // Token exchange
+
+    const result = await testGoogleThreatIntelligenceApi.call(
+      mockContext,
+      makeCred({ apiKey: 'valid-key', projectId: '' }),
+    );
+
+    expect(result.status).toBe('OK');
+    expect(result.message).toBe('API Key is valid.');
+  });
+
+  it('fails early if Project ID format is invalid (e.g. trailing hyphen like gti-22cd0410-38b6-45a8-a8b4-)', async () => {
+    mockContext.helpers.request.mockResolvedValueOnce({ access_token: 'fake-token' }); // Token exchange
+
+    const result = await testGoogleThreatIntelligenceApi.call(
+      mockContext,
+      makeCred({ apiKey: 'valid-key', projectId: 'gti-22cd0410-38b6-45a8-a8b4-' }),
+    );
+
+    expect(result.status).toBe('Error');
+    expect(result.message).toContain('format is invalid');
+    expect(result.message).toContain('cannot end with a hyphen');
+  });
+
+  it('validates Project ID via the RS Alert API when Project ID format is valid', async () => {
+    mockContext.helpers.request
+      .mockResolvedValueOnce({ access_token: 'fake-token' }) // Token exchange
+      .mockResolvedValueOnce({ alerts: [] }); // RS Alert project check
+
+    const result = await testGoogleThreatIntelligenceApi.call(
+      mockContext,
+      makeCred({ apiKey: 'valid-key', projectId: 'my-gcp-project-id' }),
+    );
+
+    expect(result.status).toBe('OK');
+    expect(result.message).toBe('API Key and Project ID are both valid.');
+  });
+
+  it('fails if Project ID does not exist or user lacks permission', async () => {
+    mockContext.helpers.request
+      .mockResolvedValueOnce({ access_token: 'fake-token' }) // Token exchange
+      .mockRejectedValueOnce(new Error('Permission denied')); // RS Alert project check fails
+
+    const result = await testGoogleThreatIntelligenceApi.call(
+      mockContext,
+      makeCred({ apiKey: 'valid-key', projectId: 'my-gcp-project-id' }),
+    );
+
+    expect(result.status).toBe('Error');
+    expect(result.message).toContain('Project ID check failed');
+  });
+
+  it('extracts the human-readable message from a real GTI StatusCodeError instead of dumping the raw JSON body', async () => {
+    const statusCodeError = Object.assign(new Error('400 - {"error":{"code":400,"message":"..."}}'), {
+      statusCode: 400,
+      error: {
+        error: {
+          code: 400,
+          message: "Project 'projects/gti-22cd0410-38b6-45a8-a8b4-b' not found or deleted.",
+          status: 'INVALID_ARGUMENT',
+        },
+      },
+    });
+    mockContext.helpers.request
+      .mockResolvedValueOnce({ access_token: 'fake-token' }) // Token exchange
+      .mockRejectedValueOnce(statusCodeError); // RS Alert project check fails
+
+    const result = await testGoogleThreatIntelligenceApi.call(
+      mockContext,
+      makeCred({ apiKey: 'valid-key', projectId: 'gti-22cd0410-38b6-45a8-a8b4-b' }),
+    );
+
+    expect(result.status).toBe('Error');
+    expect(result.message).toBe(
+      "API Key is valid, but the Project ID check failed: Project 'projects/gti-22cd0410-38b6-45a8-a8b4-b' not found or deleted.",
+    );
+  });
+
+  it('extracts the flat IDP error shape ({ error: "..." }) for a bad API key', async () => {
+    const statusCodeError = Object.assign(new Error('401 - {"error":"Invalid API Key"}'), {
+      statusCode: 401,
+      error: { error: 'Invalid API Key' },
+    });
+    mockContext.helpers.request.mockRejectedValueOnce(statusCodeError);
+
+    const result = await testGoogleThreatIntelligenceApi.call(
+      mockContext,
+      makeCred({ apiKey: 'not-a-real-key' }),
+    );
+
+    expect(result.status).toBe('Error');
+    expect(result.message).toBe('API Key check failed: Invalid API Key');
   });
 });
