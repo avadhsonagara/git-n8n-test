@@ -9,7 +9,7 @@ import {
   buildPaginationQs,
   getProjectId,
 } from '../nodes/GoogleThreatIntelligence/helpers/utils';
-import { apiRequest } from '../nodes/GoogleThreatIntelligence/transport';
+import { apiRequest, uploadFile } from '../nodes/GoogleThreatIntelligence/transport';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // encodeUrlForVt
@@ -362,7 +362,7 @@ describe('apiRequest stepped retry policy', () => {
           if (attempts === 1) {
             return Promise.reject({ statusCode: 500, message: 'Internal Server Error' });
           }
-          return Promise.resolve({ data: { id: '8.8.8.8' } });
+          return Promise.resolve({ statusCode: 200, body: { data: { id: '8.8.8.8' } } });
         }),
       },
     };
@@ -371,5 +371,30 @@ describe('apiRequest stepped retry policy', () => {
     expect(attempts).toBe(2); // 1 failed + 1 successful retry
     expect(setTimeoutSpy).toHaveBeenNthCalledWith(1, expect.any(Function), 5000); // 1st retry after 5s
     expect(response).toEqual({ data: { id: '8.8.8.8' } });
+  });
+});
+
+describe('uploadFile', () => {
+  it('constructs native FormData and sends file upload request correctly', async () => {
+    let capturedOptions: any = null;
+    const context: any = {
+      getCredentials: jest.fn().mockResolvedValue({ apiKey: 'dummy-api-key' }),
+      getNode: jest.fn().mockReturnValue({ name: 'GoogleThreatIntelligence' }),
+      helpers: {
+        httpRequest: jest.fn().mockImplementation((options: any) => {
+          capturedOptions = options;
+          return Promise.resolve({ data: { type: 'analysis', id: 'analysis-123' } });
+        }),
+      },
+    };
+
+    const fileBuffer = Buffer.from('test file content');
+    const response = await uploadFile.call(context, fileBuffer, 'sample.exe', false, 0, { password: 'infected' });
+
+    expect(response).toEqual({ data: { type: 'analysis', id: 'analysis-123' } });
+    expect(capturedOptions.method).toBe('POST');
+    expect(capturedOptions.url).toContain('/files');
+    expect(capturedOptions.body).toBeInstanceOf(FormData);
+    expect(capturedOptions.headers['x-apikey']).toBe('dummy-api-key');
   });
 });

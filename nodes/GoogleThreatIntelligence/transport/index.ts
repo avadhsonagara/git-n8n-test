@@ -8,7 +8,6 @@ import {
   NodeOperationError,
   JsonObject,
 } from 'n8n-workflow';
-import FormData from 'form-data';
 import {
   VT_BASE_URL,
   GTI_BASE_URL,
@@ -402,9 +401,9 @@ export async function uploadFile(
     uploadEndpoint = uploadUrlResponse.data; // Full URL returned
   }
 
-  // Build FormData
+  // Build FormData using native Node 18+ standard FormData and Blob
   const form = new FormData();
-  form.append('file', fileBuffer, { filename: fileName });
+  form.append('file', new Blob([fileBuffer]), fileName);
 
   if (options.password?.trim()) {
     form.append('password', options.password.trim());
@@ -448,7 +447,6 @@ export async function uploadFile(
         : `${VT_BASE_URL}${uploadEndpoint}`,
       body: form,
       headers: {
-        ...form.getHeaders(),
         'x-apikey': apiKey,
         Accept: 'application/json',
         'User-Agent': DEFAULT_USER_AGENT,
