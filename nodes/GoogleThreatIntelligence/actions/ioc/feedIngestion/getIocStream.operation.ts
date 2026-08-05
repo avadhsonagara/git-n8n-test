@@ -6,12 +6,24 @@ import { Resource } from '../../../interfaces';
 
 const properties: INodeProperties[] = [
 	{
+		displayName: 'Return All',
+		name: 'returnAll',
+		type: 'boolean',
+		default: false,
+		description: 'Whether to auto-paginate through every page and return all results, instead of just one page',
+	},
+	{
 		displayName: 'Limit',
 		name: 'resultsLimit',
 		type: 'number',
 		default: 10,
 		typeOptions: { minValue: 1, maxValue: 40 },
 		description: 'Max number of results to return (max 40)',
+		displayOptions: {
+			show: {
+				returnAll: [false],
+			},
+		},
 	},
 	{
 		displayName: 'Additional Fields',
@@ -68,6 +80,7 @@ const displayOptions = {
 export const description = updateDisplayOptions(displayOptions, properties);
 
 export async function execute(this: IExecuteFunctions, i: number): Promise<INodeExecutionData[]> {
+	const returnAll = this.getNodeParameter('returnAll', i, false) as boolean;
 	const limit = this.getNodeParameter('resultsLimit', i, 40) as number;
 	const additionalFields = this.getNodeParameter('additionalFields', i, {}) as {
 		descriptorsOnly?: boolean;
@@ -81,22 +94,40 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 	if (additionalFields.order?.trim()) qs.order = additionalFields.order.trim();
 	if (additionalFields.descriptorsOnly) qs.descriptors_only = true;
 
-	const response = (await apiRequest.call(
-		this,
-		{
-			method: 'GET',
-			endpoint: '/ioc_stream',
-			qs: {
-				...qs,
-				limit: Math.min(limit, 40),
-				...(additionalFields.cursor ? { cursor: additionalFields.cursor } : {}),
-			},
-		},
-		Resource.FeedIngestion,
-	)) as { data: unknown[] };
+	const allItems: IDataObject[] = [];
+	let cursor = additionalFields.cursor?.trim() || undefined;
+	let lastMeta: IDataObject = {};
 
-	return this.helpers.constructExecutionMetaData(
-		this.helpers.returnJsonArray((response.data ?? []) as IDataObject[]),
-		{ itemData: { item: i } },
-	);
+	while (true) {
+		const response = (await apiRequest.call(
+			this,
+			{
+				method: 'GET',
+				endpoint: '/ioc_stream',
+				qs: {
+					...qs,
+					limit: Math.min(limit, 40),
+					...(cursor ? { cursor } : {}),
+				},
+			},
+			Resource.FeedIngestion,
+		)) as { data?: unknown[]; meta?: { cursor?: string } };
+
+		allItems.push(...((response.data ?? []) as IDataObject[]));
+		lastMeta = { ...(response.meta ?? {}) };
+
+		if (!returnAll || !response.meta?.cursor) {
+			break;
+		}
+
+		cursor = response.meta.cursor;
+	}
+
+	const hasMeta = Object.keys(lastMeta).length > 0;
+
+	return allItems.map((item) => ({
+		json: item,
+		...(hasMeta ? { meta: lastMeta } : {}),
+		pairedItem: { item: i },
+	}));
 }

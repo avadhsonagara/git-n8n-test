@@ -148,6 +148,25 @@ export function validateDomain(domain: string): string {
   return domain.trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '').toLowerCase();
 }
 
+/**
+ * Converts an n8n dateTime parameter value (ISO 8601 string) into the GTI hourly threat list
+ * timestamp format: YYYYMMDDHH, in UTC. Minutes/seconds are truncated - the API only resolves
+ * to the hour.
+ */
+export function formatHourlyTimestamp(value: string): string {
+  const date = new Date(value);
+  if (isNaN(date.getTime())) {
+    throw new Error(`Invalid timestamp: "${value}". Expected a valid date/time.`);
+  }
+
+  const yyyy = date.getUTCFullYear();
+  const mm = String(date.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(date.getUTCDate()).padStart(2, '0');
+  const hh = String(date.getUTCHours()).padStart(2, '0');
+
+  return `${yyyy}${mm}${dd}${hh}`;
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Scan & analysis polling
 // ─────────────────────────────────────────────────────────────────────────────

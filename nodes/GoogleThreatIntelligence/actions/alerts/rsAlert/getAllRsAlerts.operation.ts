@@ -74,6 +74,7 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 
 	const allItems: IDataObject[] = [];
 	let pageToken = additionalFields.cursor?.trim() || undefined;
+	let lastMeta: IDataObject = {};
 
 	while (true) {
 		const response = (await apiRequest.call(
@@ -94,6 +95,7 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 
 		const items = (response.alerts ?? response.data ?? []) as IDataObject[];
 		allItems.push(...(simplify ? items.map((it) => utils.simplifyRsAlert(it)) : items));
+		lastMeta = response.nextPageToken ? { nextPageToken: response.nextPageToken } : {};
 
 		if (!returnAll || !response.nextPageToken) {
 			break;
@@ -102,7 +104,11 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 		pageToken = response.nextPageToken;
 	}
 
-	return this.helpers.constructExecutionMetaData(this.helpers.returnJsonArray(allItems), {
-		itemData: { item: i },
-	});
+	const hasMeta = Object.keys(lastMeta).length > 0;
+
+	return allItems.map((item) => ({
+		json: item,
+		...(hasMeta ? { meta: lastMeta } : {}),
+		pairedItem: { item: i },
+	}));
 }
