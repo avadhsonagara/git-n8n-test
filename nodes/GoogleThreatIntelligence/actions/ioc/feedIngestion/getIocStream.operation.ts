@@ -18,7 +18,7 @@ const properties: INodeProperties[] = [
 		type: 'number',
 		default: 10,
 		typeOptions: { minValue: 1, maxValue: 40 },
-		description: 'Max number of results to return (max 40)',
+		description: 'Max number of results to return (max 40). Ignored when Return All is on - the max page size is used automatically.',
 		displayOptions: {
 			show: {
 				returnAll: [false],
@@ -59,13 +59,6 @@ const properties: INodeProperties[] = [
 					{ name: 'Oldest First (Date+)', value: 'date+' },
 				],
 			},
-			{
-				displayName: 'Cursor',
-				name: 'cursor',
-				type: 'string',
-				default: '',
-				description: 'Continue polling from this cursor value',
-			},
 		],
 	},
 ];
@@ -81,12 +74,11 @@ export const description = updateDisplayOptions(displayOptions, properties);
 
 export async function execute(this: IExecuteFunctions, i: number): Promise<INodeExecutionData[]> {
 	const returnAll = this.getNodeParameter('returnAll', i, false) as boolean;
-	const limit = this.getNodeParameter('resultsLimit', i, 40) as number;
+	const limit = returnAll ? 40 : (this.getNodeParameter('resultsLimit', i, 10) as number);
 	const additionalFields = this.getNodeParameter('additionalFields', i, {}) as {
 		descriptorsOnly?: boolean;
 		filter?: string;
 		order?: string;
-		cursor?: string;
 	};
 
 	const qs: IDataObject = {};
@@ -95,8 +87,7 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 	if (additionalFields.descriptorsOnly) qs.descriptors_only = true;
 
 	const allItems: IDataObject[] = [];
-	let cursor = additionalFields.cursor?.trim() || undefined;
-	let lastMeta: IDataObject = {};
+	let cursor: string | undefined;
 
 	while (true) {
 		const response = (await apiRequest.call(
@@ -114,7 +105,6 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 		)) as { data?: unknown[]; meta?: { cursor?: string } };
 
 		allItems.push(...((response.data ?? []) as IDataObject[]));
-		lastMeta = { ...(response.meta ?? {}) };
 
 		if (!returnAll || !response.meta?.cursor) {
 			break;
@@ -123,13 +113,8 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 		cursor = response.meta.cursor;
 	}
 
-	const hasMeta = Object.keys(lastMeta).length > 0;
-
-	// n8n's output view only renders `json` - a sibling `meta` key on the item is invisible in
-	// the UI and unreachable via expressions, so the continuation cursor is nested inside `json`
-	// instead, under a key that won't collide with the API's own fields.
 	return allItems.map((item) => ({
-		json: hasMeta ? { ...item, _pagination: lastMeta } : item,
+		json: item,
 		pairedItem: { item: i },
 	}));
 }

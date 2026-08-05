@@ -21,13 +21,14 @@ const properties: INodeProperties[] = [
 		default: false,
 		description: 'Whether to return a simplified version of the response instead of the raw data',
 	},
+	local.rPageSize,
 	{
 		displayName: 'Additional Fields',
 		name: 'additionalFields',
 		type: 'collection',
 		placeholder: 'Add Field',
 		default: {},
-		options: [local.rFilter, local.rPageSize, local.rCursor],
+		options: [local.rFilter],
 	},
 ];
 
@@ -46,16 +47,16 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 	const simplify = this.getNodeParameter('simplify', i, false) as boolean;
 	const additionalFields = this.getNodeParameter('additionalFields', i, {}) as {
 		filter?: string;
-		pageSize?: number;
-		cursor?: string;
 	};
+	const pageSize = returnAll
+		? local.RS_PAGE_SIZE_MAX
+		: (this.getNodeParameter('pageSize', i, local.RS_PAGE_SIZE_MAX) as number);
 
 	const qs: IDataObject = {};
 	if (additionalFields.filter?.trim()) qs.filter = additionalFields.filter.trim();
 
 	const allItems: IDataObject[] = [];
-	let pageToken = additionalFields.cursor?.trim() || undefined;
-	let lastMeta: IDataObject = {};
+	let pageToken: string | undefined;
 
 	while (true) {
 		const response = (await apiRequest.call(
@@ -65,7 +66,7 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 				endpoint: local.rsAlertPath(projectId, 'findings'),
 				qs: {
 					...qs,
-					pageSize: additionalFields.pageSize || 100,
+					pageSize,
 					...(pageToken ? { pageToken } : {}),
 				},
 				useGtiBase: true,
@@ -76,7 +77,6 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 
 		const items = (response.findings ?? response.data ?? []) as IDataObject[];
 		allItems.push(...(simplify ? items.map((it) => utils.simplifyRsFinding(it)) : items));
-		lastMeta = response.nextPageToken ? { nextPageToken: response.nextPageToken } : {};
 
 		if (!returnAll || !response.nextPageToken) {
 			break;
@@ -85,13 +85,8 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 		pageToken = response.nextPageToken;
 	}
 
-	const hasMeta = Object.keys(lastMeta).length > 0;
-
-	// n8n's output view only renders `json` - a sibling `meta` key on the item is invisible in
-	// the UI and unreachable via expressions, so the continuation token is nested inside `json`
-	// instead, under a key that won't collide with the API's own fields.
 	return allItems.map((item) => ({
-		json: hasMeta ? { ...item, _pagination: lastMeta } : item,
+		json: item,
 		pairedItem: { item: i },
 	}));
 }

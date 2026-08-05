@@ -21,6 +21,20 @@ const properties: INodeProperties[] = [
 		description: 'Whether to return a simplified version of the response instead of the raw data',
 	},
 	{
+		displayName: 'Page Size',
+		name: 'size',
+		type: 'number',
+		default: 25,
+		typeOptions: { minValue: 1, maxValue: 25 },
+		description:
+			'Number of results returned per page (max 25). Ignored when Return All is on - the max page size is used automatically.',
+		displayOptions: {
+			show: {
+				returnAll: [false],
+			},
+		},
+	},
+	{
 		displayName: 'Additional Fields',
 		name: 'additionalFields',
 		type: 'collection',
@@ -120,23 +134,6 @@ const properties: INodeProperties[] = [
 				placeholder: 'e.g. alert_type:"Compromised Credentials" AND severity:high',
 				description: 'Lucene query string with AND/OR operators',
 			},
-			{
-				displayName: 'Page Size',
-				name: 'size',
-				type: 'number',
-				default: 25,
-				typeOptions: { minValue: 1, maxValue: 25 },
-				description: 'Number of results returned per page (max 25)',
-			},
-			{
-				displayName: 'Next Page Token',
-				name: 'pageToken',
-				type: 'string',
-				default: '',
-				placeholder: 'e.g. d9pgg6ehu2oc73bikkcg',
-				description:
-					'Continue from a previous run\'s "_pagination.nextPageToken" output. The API only allows this parameter alone, so every other filter/sort field above is ignored when this is set.',
-			},
 		],
 	},
 	{
@@ -195,19 +192,16 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 		until?: string;
 		mscoreGte?: number;
 		search?: string;
-		size?: number;
-		pageToken?: string;
 	};
 	const sortOptions = this.getNodeParameter('sortOptions', i, {}) as {
 		sort?: string;
 		order?: string;
 	};
+	const size = returnAll ? 25 : (this.getNodeParameter('size', i, 25) as number);
 
 	// The /dtm/alerts endpoint has no generic "filter" param - each of these is a dedicated,
 	// separately-named query parameter (confirmed against gtidocs.virustotal.com/reference/get-alerts).
-	const qs: Record<string, string | number | boolean> = {
-		size: additionalFields.size || 25,
-	};
+	const qs: Record<string, string | number | boolean> = { size };
 	if (additionalFields.search?.trim()) qs.search = additionalFields.search.trim();
 	if (additionalFields.since) qs.since = additionalFields.since;
 	if (additionalFields.until) qs.until = additionalFields.until;
@@ -232,25 +226,13 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 
 	const allItems: IDataObject[] = [];
 	let nextUrl: string | undefined;
-	let firstEndpoint = baseEndpoint;
-	let firstQs = qs;
-	let lastMeta: IDataObject = {};
-
-	// The API only permits `page` on its own (per the docs: "no other query parameters permitted
-	// with page") - a manual continuation token from a previous run's "_pagination.nextPageToken"
-	// bypasses every filter/sort field above.
-	const pageToken = additionalFields.pageToken?.trim();
-	if (pageToken) {
-		firstEndpoint = `/dtm/alerts?page=${encodeURIComponent(pageToken)}`;
-		firstQs = {};
-	}
 
 	while (true) {
 		const response = (await apiRequest.call(
 			this,
 			nextUrl
 				? { method: 'GET', endpoint: '', fullUrl: nextUrl, returnFullResponse: true }
-				: { method: 'GET', endpoint: firstEndpoint, qs: firstQs, returnFullResponse: true },
+				: { method: 'GET', endpoint: baseEndpoint, qs, returnFullResponse: true },
 			Resource.DTM,
 		)) as { body: any; headers: Record<string, any> };
 
@@ -258,17 +240,13 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 		const responseHeaders = response.headers ?? {};
 
 		// The docs explicitly say to follow the Link header's next-page URI verbatim rather than
-		// reconstructing a cursor/page param by hand - it may bake in more than just pagination, so
-		// the full URL still drives the actual request; only the bare `page` token gets surfaced to
-		// the user, matching the plain-token continuation field every other operation exposes.
+		// reconstructing a cursor/page param by hand - it may bake in more than just pagination.
 		const linkHeader = (responseHeaders['link'] || responseHeaders['Link'] || '') as string;
 		const match = linkHeader.match(/<([^>]+)>;\s*rel="next"/i);
 		const nextLink = match?.[1];
-		const nextPageToken = nextLink ? (new URL(nextLink).searchParams.get('page') ?? undefined) : undefined;
 
 		const items = (body?.alerts ?? body?.data ?? body?.dtmAlerts ?? (Array.isArray(body) ? body : [])) as IDataObject[];
 		allItems.push(...(simplify ? items.map((it) => utils.simplifyDtmAlert(it)) : items));
-		lastMeta = nextPageToken ? { nextPageToken } : {};
 
 		if (!returnAll || !nextLink) {
 			break;
@@ -277,13 +255,8 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 		nextUrl = nextLink;
 	}
 
-	const hasMeta = Object.keys(lastMeta).length > 0;
-
-	// n8n's output view only renders `json` - a sibling `meta` key on the item is invisible in
-	// the UI and unreachable via expressions, so the continuation link is nested inside `json`
-	// instead, under a key that won't collide with the API's own fields.
 	return allItems.map((item) => ({
-		json: hasMeta ? { ...item, _pagination: lastMeta } : item,
+		json: item,
 		pairedItem: { item: i },
 	}));
 }
