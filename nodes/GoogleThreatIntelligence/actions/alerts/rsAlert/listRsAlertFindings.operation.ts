@@ -8,6 +8,13 @@ import * as local from './commonDescription';
 
 const properties: INodeProperties[] = [
 	{
+		displayName: 'Return All',
+		name: 'returnAll',
+		type: 'boolean',
+		default: false,
+		description: 'Whether to auto-paginate through every page and return all results, instead of just one page',
+	},
+	{
 		displayName: 'Additional Fields',
 		name: 'additionalFields',
 		type: 'collection',
@@ -28,6 +35,7 @@ export const description = updateDisplayOptions(displayOptions, properties);
 
 export async function execute(this: IExecuteFunctions, i: number): Promise<INodeExecutionData[]> {
 	const projectId = await utils.getProjectId(this, i);
+	const returnAll = this.getNodeParameter('returnAll', i, false) as boolean;
 	const additionalFields = this.getNodeParameter('additionalFields', i, {}) as {
 		filter?: string;
 		pageSize?: number;
@@ -37,25 +45,37 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 	const qs: IDataObject = {};
 	if (additionalFields.filter?.trim()) qs.filter = additionalFields.filter.trim();
 
-	const response = (await apiRequest.call(
-		this,
-		{
-			method: 'GET',
-			endpoint: local.rsAlertPath(projectId, 'findings'),
-			qs: {
-				...qs,
-				...(additionalFields.pageSize ? { pageSize: additionalFields.pageSize } : {}),
-				...(additionalFields.cursor ? { pageToken: additionalFields.cursor } : {}),
+	const allItems: IDataObject[] = [];
+	let pageToken = additionalFields.cursor?.trim() || undefined;
+
+	while (true) {
+		const response = (await apiRequest.call(
+			this,
+			{
+				method: 'GET',
+				endpoint: local.rsAlertPath(projectId, 'findings'),
+				qs: {
+					...qs,
+					pageSize: additionalFields.pageSize || 100,
+					...(pageToken ? { pageToken } : {}),
+				},
+				useGtiBase: true,
+				projectId,
 			},
-			useGtiBase: true,
-			projectId,
-		},
-		Resource.RsAlert,
-	)) as { findings?: unknown[]; data?: unknown[] };
+			Resource.RsAlert,
+		)) as { findings?: unknown[]; data?: unknown[]; nextPageToken?: string };
 
-	const items = (response.findings ?? response.data ?? []) as IDataObject[];
+		const items = (response.findings ?? response.data ?? []) as IDataObject[];
+		allItems.push(...items);
 
-	return this.helpers.constructExecutionMetaData(this.helpers.returnJsonArray(items), {
+		if (!returnAll || !response.nextPageToken) {
+			break;
+		}
+
+		pageToken = response.nextPageToken;
+	}
+
+	return this.helpers.constructExecutionMetaData(this.helpers.returnJsonArray(allItems), {
 		itemData: { item: i },
 	});
 }

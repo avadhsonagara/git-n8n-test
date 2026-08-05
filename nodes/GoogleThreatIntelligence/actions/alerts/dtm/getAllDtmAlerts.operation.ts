@@ -181,9 +181,8 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 	const allItems: IDataObject[] = [];
 	let nextUrl: string | undefined;
 	let lastMeta: IDataObject = {};
-	const MAX_PAGES = 1000;
 
-	for (let page = 0; page < MAX_PAGES; page++) {
+	while (true) {
 		const response = (await apiRequest.call(
 			this,
 			nextUrl
@@ -204,25 +203,10 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 		allItems.push(...((body?.alerts ?? body?.data ?? body?.dtmAlerts ?? (Array.isArray(body) ? body : [])) as IDataObject[]));
 		lastMeta = { ...(body?.meta ?? {}), ...(nextLink ? { next_link: nextLink } : {}) };
 
-		if (!returnAll) {
-			if (nextLink) {
-				return [
-					{
-						json: { data: allItems, nextPageToken: nextLink },
-						pairedItem: { item: i },
-					},
-				];
-			} else {
-				return [
-					{
-						json: { data: allItems },
-						pairedItem: { item: i },
-					},
-				];
-			}
+		if (!returnAll || !nextLink) {
+			break;
 		}
 
-		if (!nextLink) break;
 		nextUrl = nextLink;
 	}
 

@@ -61,9 +61,8 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 
 	const allItems: IDataObject[] = [];
 	let pageToken = additionalFields.cursor?.trim() || undefined;
-	const MAX_PAGES = 1000;
 
-	for (let page = 0; page < MAX_PAGES; page++) {
+	while (true) {
 		const response = (await apiRequest.call(
 			this,
 			{
@@ -80,23 +79,13 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 			Resource.RsAlert,
 		)) as { alerts?: unknown[]; data?: unknown[]; nextPageToken?: string };
 
-		allItems.push(...((response.alerts ?? response.data ?? []) as IDataObject[]));
+		const items = (response.alerts ?? response.data ?? []) as IDataObject[];
+		allItems.push(...items);
 
-		if (!returnAll) {
-			if (response.nextPageToken) {
-				return this.helpers.constructExecutionMetaData(
-					this.helpers.returnJsonArray([{ data: allItems, nextPageToken: response.nextPageToken }]),
-					{ itemData: { item: i } }
-				);
-			} else {
-				return this.helpers.constructExecutionMetaData(
-					this.helpers.returnJsonArray([{ data: allItems }]),
-					{ itemData: { item: i } }
-				);
-			}
+		if (!returnAll || !response.nextPageToken) {
+			break;
 		}
 
-		if (!response.nextPageToken) break;
 		pageToken = response.nextPageToken;
 	}
 

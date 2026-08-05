@@ -75,9 +75,8 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 	const allHits: IDataObject[] = [];
 	let pageToken = additionalFields.pageToken?.trim() || undefined;
 	let lastMeta: { total_hits?: number; total_pages?: number; next_page_token?: string } | undefined;
-	const MAX_PAGES = 1000;
 
-	for (let page = 0; page < MAX_PAGES; page++) {
+	while (true) {
 		const qs: Record<string, string | number | boolean> = { page_size: additionalFields.pageSize || 100 };
 		if (pageToken) qs.page_token = pageToken;
 
@@ -105,25 +104,10 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 				}
 			: undefined;
 
-		if (!returnAll) {
-			if (lastMeta?.next_page_token) {
-				return [
-					{
-						json: { data: allHits, nextPageToken: lastMeta.next_page_token },
-						pairedItem: { item: i },
-					},
-				];
-			} else {
-				return [
-					{
-						json: { data: allHits },
-						pairedItem: { item: i },
-					},
-				];
-			}
+		if (!returnAll || !lastMeta?.next_page_token) {
+			break;
 		}
 
-		if (!lastMeta?.next_page_token) break;
 		pageToken = lastMeta.next_page_token;
 	}
 
