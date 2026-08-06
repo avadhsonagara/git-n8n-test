@@ -1,4 +1,4 @@
-import { IExecuteFunctions, NodeOperationError } from 'n8n-workflow';
+import { IDataObject, IExecuteFunctions, NodeOperationError } from 'n8n-workflow';
 import { apiRequest, sleep } from '../transport';
 import { IAnalysisResult, IScanOptions, Resource } from '../interfaces';
 
@@ -42,12 +42,13 @@ export async function getProjectId(
   return projectId.trim();
 }
 
-/** Builds the PROJECT-ID header for ASM requests from the "asmProjectId" node parameter. */
+/** Builds the PROJECT-ID header for ASM requests from the "asmProjectId" resourceLocator parameter. */
 export async function getAsmExtraHeaders(
   context: IExecuteFunctions,
   itemIndex: number,
 ): Promise<Record<string, string>> {
-  const projectId = ((context.getNodeParameter('asmProjectId', itemIndex, '') as string) || '').trim();
+  const raw = context.getNodeParameter('asmProjectId', itemIndex, { value: '' }) as { value: string };
+  const projectId = raw.value.trim();
 
   return projectId ? { 'PROJECT-ID': projectId } : {};
 }
@@ -145,6 +146,25 @@ export function validateIp(ip: string): string {
  */
 export function validateDomain(domain: string): string {
   return domain.trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '').toLowerCase();
+}
+
+/**
+ * Converts an n8n dateTime parameter value (ISO 8601 string) into the GTI hourly threat list
+ * timestamp format: YYYYMMDDHH, in UTC. Minutes/seconds are truncated - the API only resolves
+ * to the hour.
+ */
+export function formatHourlyTimestamp(value: string): string {
+  const date = new Date(value);
+  if (isNaN(date.getTime())) {
+    throw new Error(`Invalid timestamp: "${value}". Expected a valid date/time.`);
+  }
+
+  const yyyy = date.getUTCFullYear();
+  const mm = String(date.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(date.getUTCDate()).padStart(2, '0');
+  const hh = String(date.getUTCHours()).padStart(2, '0');
+
+  return `${yyyy}${mm}${dd}${hh}`;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -299,6 +319,121 @@ export function buildWidgetUrl(
     h: String(height),
   });
   return `${base}?${params.toString()}`;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Simplify option
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Extracts a small, high-value subset of fields from a VT-style JSON:API report
+ * (`{ data: { id, type, attributes: {...} } }`) for the "Simplify" node option.
+ * `attributes.gti_assessment.{severity,threat_score,verdict}.value` and `.description` are
+ * always present (guaranteed by the `x-tool` header on every request).
+ */
+export function simplifyIocReport(response: unknown, fields: string[]): IDataObject {
+  const data = (response as IDataObject).data as IDataObject;
+  const attributes = data.attributes as IDataObject;
+  const gtiAssessment = attributes.gti_assessment as IDataObject;
+
+  const simplified: IDataObject = {
+    id: data.id,
+    type: data.type,
+    severity: (gtiAssessment.severity as IDataObject).value,
+    threat_score: (gtiAssessment.threat_score as IDataObject).value,
+    verdict: (gtiAssessment.verdict as IDataObject).value,
+    gti_description: gtiAssessment.description,
+  };
+  for (const field of fields) {
+    if (attributes[field] !== undefined) simplified[field] = attributes[field];
+  }
+  return simplified;
+}
+
+/**
+ * Simplifies an ASM alert/issue for the "Simplify" node option. Both getAllAsmAlerts items and
+ * getAsmAlert's `result` carry severity/status/confidence/category under `summary`.
+ */
+export function simplifyAsmAlert(alert: IDataObject): IDataObject {
+  const summary = (alert.summary as IDataObject) ?? {};
+  return {
+    uid: alert.uid,
+    name: alert.pretty_name,
+    entity_name: alert.entity_name,
+    entity_type: alert.entity_type,
+    severity: summary.severity,
+    status: summary.status,
+    confidence: summary.confidence,
+    category: summary.category,
+    first_seen: alert.first_seen,
+    last_seen: alert.last_seen,
+  };
+}
+
+/**
+ * Simplifies a DTM alert for the "Simplify" node option. Both getAllDtmAlerts and getDtmAlert
+ * return this same flat shape.
+ */
+export function simplifyDtmAlert(alert: IDataObject): IDataObject {
+  return {
+    id: alert.id,
+    monitor_id: alert.monitor_id,
+    title: alert.title,
+    status: alert.status,
+    alert_type: alert.alert_type,
+    severity: alert.severity,
+    indicator_mscore: alert.indicator_mscore,
+    confidence: alert.confidence,
+    created_at: alert.created_at,
+    updated_at: alert.updated_at,
+  };
+}
+
+/** Simplifies an RS alert for the "Simplify" node option. */
+export function simplifyRsAlert(alert: IDataObject): IDataObject {
+  const severityAnalysis = (alert.severityAnalysis as IDataObject) ?? {};
+  const priorityAnalysis = (alert.priorityAnalysis as IDataObject) ?? {};
+  return {
+    name: alert.name,
+    displayName: alert.displayName,
+    state: alert.state,
+    severityLevel: severityAnalysis.severityLevel,
+    priorityLevel: priorityAnalysis.priorityLevel,
+    findingCount: alert.findingCount,
+  };
+}
+
+/** Simplifies an RS finding for the "Simplify" node option. */
+export function simplifyRsFinding(finding: IDataObject): IDataObject {
+  const severityAnalysis = (finding.severityAnalysis as IDataObject) ?? {};
+  return {
+    name: finding.name,
+    displayName: finding.displayName,
+    severity: finding.severity,
+    severityLevel: severityAnalysis.severityLevel,
+    provider: finding.provider,
+  };
+}
+
+/**
+ * Simplifies a vulnerability collection item (already unwrapped `{ id, type, attributes }`, not
+ * the full `{ data: {...} }` response envelope) for the "Simplify" node option.
+ */
+export function simplifyVulnerabilityItem(item: IDataObject): IDataObject {
+  const attributes = (item.attributes as IDataObject) ?? {};
+  const cvss = (attributes.cvss as IDataObject) ?? {};
+  const cvssv3 = (cvss.cvssv3_x as IDataObject) ?? {};
+  return {
+    id: item.id,
+    type: item.type,
+    name: attributes.name,
+    cve_id: attributes.cve_id,
+    risk_rating: attributes.risk_rating,
+    priority: attributes.priority,
+    exploitation_state: attributes.exploitation_state,
+    cvss_base_score: cvssv3.base_score,
+    status: attributes.status,
+  };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

@@ -6,7 +6,17 @@ import { utils } from '../../../helpers';
 import { Resource } from '../../../interfaces';
 import * as local from './commonDescription';
 
-const properties: INodeProperties[] = [local.rIssueId, local.rAsmProjectId];
+const properties: INodeProperties[] = [
+	local.rIssueId,
+	local.rAsmProjectId,
+	{
+		displayName: 'Simplify',
+		name: 'simplify',
+		type: 'boolean',
+		default: false,
+		description: 'Whether to return a simplified version of the response instead of the raw data',
+	},
+];
 
 const displayOptions = {
 	show: {
@@ -20,14 +30,17 @@ export const description = updateDisplayOptions(displayOptions, properties);
 export async function execute(this: IExecuteFunctions, i: number): Promise<INodeExecutionData[]> {
 	const extraHeaders = await utils.getAsmExtraHeaders(this, i);
 	const issueId = (this.getNodeParameter('issueId', i) as string).trim();
+	const simplify = this.getNodeParameter('simplify', i, false) as boolean;
 
 	const response = (await apiRequest.call(
 		this,
 		{ method: 'GET', endpoint: `/asm/issues/${issueId}`, headers: extraHeaders },
 		Resource.ASM,
-	)) as IDataObject;
+	)) as { result?: IDataObject };
 
-	return this.helpers.constructExecutionMetaData(this.helpers.returnJsonArray(response), {
+	const result = simplify ? utils.simplifyAsmAlert((response.result ?? response) as IDataObject) : response;
+
+	return this.helpers.constructExecutionMetaData(this.helpers.returnJsonArray(result), {
 		itemData: { item: i },
 	});
 }

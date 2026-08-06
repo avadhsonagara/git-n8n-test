@@ -16,7 +16,7 @@ Create a [VirusTotal](https://www.virustotal.com/) account with Google Threat In
 ## Supported authentication methods
 
 - **API Key**: Used for all operations. Sent as the `x-apikey` header on every request.
-- **Project ID**: Not an authentication method by itself — a Google Cloud Project ID required in addition to the API key for **ASM** and **RS Alert** operations only.
+- **Project ID**: Not an authentication method by itself — a Google Cloud Project ID required in addition to the API key for **RS Alert** operations only. (ASM's alert/issue operations have their own separate, optional **ASM Project ID** field on the node itself, sent as the `PROJECT-ID` header — this is not the credential's Project ID.)
 
 ## Related resources
 
@@ -46,7 +46,7 @@ There are two steps to setting up this credential:
 Then, in your n8n credential:
 
 1. Enter the **API Key** you copied above.
-2. If you'll be using **ASM** or **RS Alert** operations, enter your **Project ID** — your organization's Google Cloud Project ID assigned for Google Threat Intelligence Enterprise APIs. You can find it in the URL when accessing GTI Alerts (`project=projects/your-project-ID`) or from your onboarding materials. Leave this blank for all other resources.
+2. If you'll be using **RS Alert** operations, enter your **Project ID** — your organization's Google Cloud Project ID assigned for Google Threat Intelligence Enterprise APIs. You can find it in the URL when accessing GTI Alerts (`project=projects/your-project-ID`) or from your onboarding materials. Leave this blank for all other resources, including ASM (which has its own separate, optional Project ID field on the node itself).
 3. Save the credential.
 
 The credential's connection test calls `GET /ip_addresses/8.8.8.8` against the VirusTotal API to confirm the API key is valid.

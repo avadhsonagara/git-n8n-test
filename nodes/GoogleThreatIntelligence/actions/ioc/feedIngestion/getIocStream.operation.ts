@@ -4,14 +4,30 @@ import { updateDisplayOptions } from 'n8n-workflow';
 import { apiRequest } from '../../../transport';
 import { Resource } from '../../../interfaces';
 
+// The API's own per-request page-size ceiling - not a user-facing cap.
+const IOC_STREAM_PAGE_SIZE_MAX = 40;
+
 const properties: INodeProperties[] = [
 	{
+		displayName: 'Return All',
+		name: 'returnAll',
+		type: 'boolean',
+		default: false,
+		description: 'Whether to auto-paginate through every page and return all results, instead of just one page',
+	},
+	{
 		displayName: 'Limit',
-		name: 'resultsLimit',
+		name: 'limit',
 		type: 'number',
-		default: 10,
-		typeOptions: { minValue: 1, maxValue: 40 },
-		description: 'Max number of results to return (max 40)',
+		default: IOC_STREAM_PAGE_SIZE_MAX,
+		typeOptions: { minValue: 1 },
+		description:
+			'Max number of results to return in total. Automatically fetches multiple pages behind the scenes if needed - a higher value means more sequential API calls, which take longer and are more likely to hit rate limiting. Ignored when Return All is on.',
+		displayOptions: {
+			show: {
+				returnAll: [false],
+			},
+		},
 	},
 	{
 		displayName: 'Additional Fields',
@@ -47,13 +63,6 @@ const properties: INodeProperties[] = [
 					{ name: 'Oldest First (Date+)', value: 'date+' },
 				],
 			},
-			{
-				displayName: 'Cursor',
-				name: 'cursor',
-				type: 'string',
-				default: '',
-				description: 'Continue polling from this cursor value',
-			},
 		],
 	},
 ];
@@ -68,12 +77,12 @@ const displayOptions = {
 export const description = updateDisplayOptions(displayOptions, properties);
 
 export async function execute(this: IExecuteFunctions, i: number): Promise<INodeExecutionData[]> {
-	const limit = this.getNodeParameter('resultsLimit', i, 40) as number;
+	const returnAll = this.getNodeParameter('returnAll', i, false) as boolean;
+	const limit = returnAll ? undefined : (this.getNodeParameter('limit', i, IOC_STREAM_PAGE_SIZE_MAX) as number);
 	const additionalFields = this.getNodeParameter('additionalFields', i, {}) as {
 		descriptorsOnly?: boolean;
 		filter?: string;
 		order?: string;
-		cursor?: string;
 	};
 
 	const qs: IDataObject = {};
@@ -81,22 +90,48 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 	if (additionalFields.order?.trim()) qs.order = additionalFields.order.trim();
 	if (additionalFields.descriptorsOnly) qs.descriptors_only = true;
 
-	const response = (await apiRequest.call(
-		this,
-		{
-			method: 'GET',
-			endpoint: '/ioc_stream',
-			qs: {
-				...qs,
-				limit: Math.min(limit, 40),
-				...(additionalFields.cursor ? { cursor: additionalFields.cursor } : {}),
-			},
-		},
-		Resource.FeedIngestion,
-	)) as { data: unknown[] };
+	const allItems: IDataObject[] = [];
+	let cursor: string | undefined;
 
-	return this.helpers.constructExecutionMetaData(
-		this.helpers.returnJsonArray((response.data ?? []) as IDataObject[]),
-		{ itemData: { item: i } },
-	);
+	while (true) {
+		const pageSize =
+			limit === undefined ? IOC_STREAM_PAGE_SIZE_MAX : Math.min(IOC_STREAM_PAGE_SIZE_MAX, limit - allItems.length);
+
+		const response = (await apiRequest.call(
+			this,
+			{
+				method: 'GET',
+				endpoint: '/ioc_stream',
+				qs: {
+					...qs,
+					limit: pageSize,
+					...(cursor ? { cursor } : {}),
+				},
+			},
+			Resource.FeedIngestion,
+		)) as { data?: unknown[]; meta?: { cursor?: string } };
+
+		allItems.push(...((response.data ?? []) as IDataObject[]));
+
+		if (!response.meta?.cursor || (limit !== undefined && allItems.length >= limit)) {
+			break;
+		}
+
+		cursor = response.meta.cursor;
+	}
+
+	const finalItems = limit !== undefined ? allItems.slice(0, limit) : allItems;
+
+	if (limit !== undefined && finalItems.length < limit) {
+		this.addExecutionHints({
+			message: `Returned ${finalItems.length} item(s) - fewer than the requested limit of ${limit}, because no more matching results were available.`,
+			type: 'info',
+			location: 'outputPane',
+		});
+	}
+
+	return finalItems.map((item) => ({
+		json: item,
+		pairedItem: { item: i },
+	}));
 }

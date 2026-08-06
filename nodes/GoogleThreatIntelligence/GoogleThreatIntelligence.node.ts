@@ -1,6 +1,17 @@
-import type { IExecuteFunctions, INodeExecutionData, INodeType, INodeTypeDescription } from 'n8n-workflow';
+import type {
+	ICredentialsDecrypted,
+	ICredentialTestFunctions,
+	IExecuteFunctions,
+	ILoadOptionsFunctions,
+	INodeCredentialTestResult,
+	INodeExecutionData,
+	INodeListSearchResult,
+	INodeType,
+	INodeTypeDescription,
+} from 'n8n-workflow';
 
 import { router } from './actions/router';
+import { apiRequest } from './transport';
 
 import { resource as iocEnrichment } from './actions/ioc/iocEnrichment/IocEnrichment.resource';
 import { resource as vulnerability } from './actions/vulnerability/Vulnerability.resource';
@@ -12,6 +23,90 @@ import { resource as feedIngestion } from './actions/ioc/feedIngestion/FeedInges
 import { resource as rsAlert } from './actions/alerts/rsAlert/RsAlert.resource';
 
 import { Resource } from './interfaces';
+
+const GTI_IDP_TOKEN_URL = 'https://idp.prod.identity.proactive.virustotal.com/realms/master/exchange/api-key';
+const GTI_BASE_URL = 'https://threatintelligence.googleapis.com/v1beta';
+
+/**
+ * `this.helpers.request` throws a StatusCodeError whose `.message` is the raw
+ * `"<statusCode> - <JSON-stringified body>"` dump - this pulls out just the human-readable
+ * message the API itself put in that body (IDP's flat `{ error: "..." }` shape, or Google's
+ * nested `{ error: { message: "..." } }` shape), falling back to the raw error otherwise.
+ */
+function extractApiErrorMessage(error: unknown): string {
+	const body = (error as { error?: unknown })?.error;
+	if (typeof body === 'string') return body;
+	if (body && typeof body === 'object') {
+		const inner = (body as { error?: unknown }).error;
+		if (typeof inner === 'string') return inner;
+		if (inner && typeof inner === 'object' && typeof (inner as { message?: unknown }).message === 'string') {
+			return (inner as { message: string }).message;
+		}
+	}
+	return (error as Error)?.message || String(error);
+}
+
+/**
+ * Node-level credential test (used from this node's credential picker, richer than the
+ * credential type's own standalone test): validates the API key by exchanging it for a GTI/RS
+ * Alert OAuth token - the actual auth flow RS Alert operations depend on - then, only if a
+ * Project ID was entered, reuses that token to call the RS Alert list endpoint for that project,
+ * which is the only way to actually confirm the Project ID is both valid and accessible to this
+ * key.
+ */
+export async function testGoogleThreatIntelligenceApi(
+	this: ICredentialTestFunctions,
+	credential: ICredentialsDecrypted,
+): Promise<INodeCredentialTestResult> {
+	const apiKey = (credential.data?.apiKey as string) || '';
+	const projectId = ((credential.data?.projectId as string) || '').trim();
+
+	let accessToken: string | undefined;
+	try {
+		const tokenResponse = (await this.helpers.request({
+			method: 'POST',
+			uri: GTI_IDP_TOKEN_URL,
+			headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+			body: { api_key: apiKey },
+			json: true,
+		})) as { access_token?: string };
+		accessToken = tokenResponse.access_token;
+	} catch (error) {
+		return { status: 'Error', message: `API Key check failed: ${extractApiErrorMessage(error)}` };
+	}
+
+	if (!accessToken) {
+		return { status: 'Error', message: 'API Key check failed: OAuth token exchange returned no access token.' };
+	}
+
+	if (!projectId) {
+		return { status: 'OK', message: 'API Key is valid.' };
+	}
+
+	if (!/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(projectId)) {
+		return {
+			status: 'Error',
+			message: `API Key is valid, but Project ID "${projectId}" format is invalid.`,
+		};
+	}
+
+	try {
+		await this.helpers.request({
+			method: 'GET',
+			uri: `${GTI_BASE_URL}/projects/${encodeURIComponent(projectId)}/alerts?pageSize=1`,
+			headers: {
+				Authorization: `Bearer ${accessToken}`,
+				'x-goog-user-project': projectId,
+				Accept: 'application/json',
+			},
+			json: true,
+		});
+	} catch (error) {
+		return { status: 'Error', message: `API Key is valid, but the Project ID check failed: ${extractApiErrorMessage(error)}` };
+	}
+
+	return { status: 'OK', message: 'API Key and Project ID are both valid.' };
+}
 
 export class GoogleThreatIntelligence implements INodeType {
 	description: INodeTypeDescription = {
@@ -35,6 +130,7 @@ export class GoogleThreatIntelligence implements INodeType {
 			{
 				name: 'googleThreatIntelligenceApi',
 				required: true,
+				testedBy: 'testGoogleThreatIntelligenceApi',
 			},
 		],
 
@@ -97,6 +193,28 @@ export class GoogleThreatIntelligence implements INodeType {
 			...feedIngestion,
 			...rsAlert,
 		],
+	};
+
+	methods = {
+		credentialTest: {
+			testGoogleThreatIntelligenceApi,
+		},
+		listSearch: {
+			async searchAsmProjects(this: ILoadOptionsFunctions): Promise<INodeListSearchResult> {
+				// Each project is { id: number, name: string, ... }.
+				const response = (await apiRequest.call(
+					this,
+					{ method: 'GET', endpoint: '/asm/projects' },
+					Resource.ASM,
+				)) as { result?: Array<{ id: number; name: string }> };
+
+				const items = response.result ?? [];
+
+				return {
+					results: items.map((p) => ({ name: p.name, value: String(p.id) })),
+				};
+			},
+		},
 	};
 
 	async execute(this: IExecuteFunctions): Promise<INodeExecutionData[][]> {

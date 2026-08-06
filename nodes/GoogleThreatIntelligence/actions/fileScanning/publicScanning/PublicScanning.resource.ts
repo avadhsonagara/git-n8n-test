@@ -22,13 +22,13 @@ export const resource: INodeProperties[] = [
 				name: 'Get a URL/File Analysis',
 				value: 'getAnalysis',
 				description: 'Retrieve a public URL or file analysis report by ID',
-				action: 'Get a URL/File Analysis',
+				action: 'Get a URL/file analysis',
 			},
 			{
 				name: 'Scan File',
 				value: 'scanFile',
 				description: 'Upload and scan a file (public)',
-				action: 'Scan File',
+				action: 'Scan file',
 			},
 			{
 				name: 'Scan URL',

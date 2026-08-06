@@ -36,12 +36,4 @@ export class GoogleThreatIntelligenceApi implements ICredentialType {
       },
     },
   };
-
-  test = {
-    request: {
-      baseURL: 'https://www.virustotal.com/api/v3',
-      url: '/ip_addresses/8.8.8.8',
-      method: 'GET' as const,
-    },
-  };
 }

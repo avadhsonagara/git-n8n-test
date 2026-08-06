@@ -37,6 +37,7 @@ On this page, you'll find a list of operations the Google Threat Intelligence no
   - Get All ASM Alerts — Search and retrieve Attack Surface Management alerts/issues
   - Get ASM Alert — Retrieve a single ASM alert/issue by ID
   - Update ASM Alert Status — Update the status of an ASM alert/issue
+  - Get ASM Projects — List the ASM projects available to the credential
 
 - **DTM** *(Enterprise)*
   - Get All DTM Alerts — List Digital Threat Monitoring alerts for the organization
@@ -68,7 +69,7 @@ On this page, you'll find a list of operations the Google Threat Intelligence no
   - Get RS Alert Finding — Retrieve a specific RS security finding by ID
   - Update RS Alert Status — Execute a state-transition action on an RS alert (Benign, Duplicate, Escalated, Triaged, etc.)
 
-Operations marked *Enterprise* require premium Google Threat Intelligence API access. ASM and RS Alert operations additionally require a **Project ID** on the credential.
+Operations marked *Enterprise* require premium Google Threat Intelligence API access. RS Alert operations additionally require a **Project ID** on the credential. ASM's alert/issue operations have their own separate, optional **ASM Project ID** field (sent as the `PROJECT-ID` header) — this is not the credential's Project ID field.
 
 ## Node reference
 
@@ -87,9 +88,9 @@ Operations marked *Enterprise* require premium Google Threat Intelligence API ac
 
 **Get the Latest Threat List** and **Get an Hourly Threat List** support 14 threat list categories (Malware, Ransomware, Phishing, Cryptominers, Infostealers, and others) and 5 export formats (`json`, `csv`, `stix`, `stix-sentinel`, `misp`).
 
-### DTM and RS Alert: pagination and status transitions
+### DTM and RS Alert: filtering, pagination, and status transitions
 
-- DTM alert listing follows HTTP `Link`-header-style cursor pagination.
+- **Get All DTM Alerts** filters on dedicated, separately-named query parameters rather than a generic filter string: `status`, `severity`, and `alert_type` (each repeatable/multi-select), `since`/`until` (date range), `mscore_gte` (minimum maliciousness score), `sort`/`order`, and a free-text Lucene `search` string. Alert listing follows HTTP `Link`-header-style cursor pagination.
 - RS Alert supports `orderBy` and `filter` query parameters, and **Update RS Alert Status** executes named state-transition actions rather than an arbitrary status value.
 
 ## Related resources

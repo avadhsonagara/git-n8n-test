@@ -2,10 +2,20 @@ import type { IDataObject, IExecuteFunctions, INodeExecutionData, INodePropertie
 import { NodeOperationError, updateDisplayOptions } from 'n8n-workflow';
 
 import { apiRequest } from '../../../transport';
+import { utils } from '../../../helpers';
 import { Resource } from '../../../interfaces';
 import * as local from './commonDescription';
 
-const properties: INodeProperties[] = [local.rAlertId];
+const properties: INodeProperties[] = [
+	local.rAlertId,
+	{
+		displayName: 'Simplify',
+		name: 'simplify',
+		type: 'boolean',
+		default: false,
+		description: 'Whether to return a simplified version of the response instead of the raw data',
+	},
+];
 
 const displayOptions = {
 	show: {
@@ -22,13 +32,17 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 		throw new NodeOperationError(this.getNode(), 'Alert ID is required.', { itemIndex: i });
 	}
 
+	const simplify = this.getNodeParameter('simplify', i, false) as boolean;
+
 	const response = (await apiRequest.call(
 		this,
 		{ method: 'GET', endpoint: `/dtm/alerts/${alertId}` },
 		Resource.DTM,
 	)) as IDataObject;
 
-	return this.helpers.constructExecutionMetaData(this.helpers.returnJsonArray(response), {
+	const result = simplify ? utils.simplifyDtmAlert(response) : response;
+
+	return this.helpers.constructExecutionMetaData(this.helpers.returnJsonArray(result), {
 		itemData: { item: i },
 	});
 }

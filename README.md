@@ -4,42 +4,54 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![n8n Community Node](https://img.shields.io/badge/n8n-Community%20Node-orange)](https://docs.n8n.io/integrations/community-nodes/)
 
-An **n8n Community Node** for **Google Threat Intelligence** (VirusTotal Enterprise & GCP Threat Intelligence API). Automate IOC lookups, public and private file/URL scanning, real-time IOC feeds, threat lists, Attack Surface Management (ASM), Digital Threat Monitoring (DTM), Vulnerability Intelligence, and RS Alerts directly inside your n8n workflows.
+This is an n8n community node. It lets you use **Google Threat Intelligence** in your n8n workflows.
 
----
+Google Threat Intelligence (GTI) is Google's threat intelligence platform, combining VirusTotal's crowdsourced detection network, Mandiant's frontline incident response intelligence, and Google Cloud's global security telemetry into a single source for IOC enrichment, public/private malware sandboxing, vulnerability intelligence, real-time IOC feeds and threat lists, Attack Surface Management (ASM), Digital Threat Monitoring (DTM), and RS Alert/finding lifecycle management.
 
-## Prerequisites
+[n8n](https://n8n.io/) is a [fair-code licensed](https://docs.n8n.io/reference/license/) workflow automation platform.
 
-### System & Environment Requirements
-- **Node.js**: `v18.17.0` or higher.
-- **npm**: `v9.0.0` or higher.
-- **n8n**: `v1.0.0` or higher (Self-hosted, Desktop, or Docker).
+[Installation](#installation)
+[Operations](#operations)
+[Credentials](#credentials)
+[Compatibility](#compatibility)
+[Usage](#usage)
+[Resources](#resources)
 
-### API Credentials Required
-- **Google Threat Intelligence / VirusTotal API Key**: Required for all operations. Get your API key from [VirusTotal API Key Settings](https://www.virustotal.com/gui/my-apikey).
-- **GCP Project ID** *(Required for RS Alert & ASM only)*: Your organization's Google Cloud Project ID assigned for GTI Enterprise APIs.
+## Installation
 
----
+Follow the [installation guide](https://docs.n8n.io/integrations/community-nodes/installation/) in the n8n community nodes documentation, using the package name `n8n-nodes-google-threat-intelligence`.
 
-## Overview
+<details>
+<summary>Other installation options (local development, Docker)</summary>
 
-Google Threat Intelligence (GTI) combines VirusTotal's crowdsourced threat network with Mandiant's frontline intelligence and Google Cloud security infrastructure.
+**Local development:**
 
-This node provides native n8n integration for both the VirusTotal API v3 (`www.virustotal.com/api/v3`) and the GTI Enterprise API (`threatintelligence.googleapis.com`, used for RS Alerts).
+```bash
+git clone <this-repository-url>
+cd n8n-nodes-google-threat-intelligence
+npm install
+npm run build      # or `npm run build:win` on Windows
+```
 
-### Key Highlights
+Point a local n8n instance at the built package via the `N8N_CUSTOM_EXTENSIONS` environment variable:
 
-- **Dual Authentication** — A single `x-apikey` header for standard VirusTotal endpoints, with automatic OAuth 2.0 token exchange (cached in memory) for RS Alert's Enterprise endpoints.
-- **Header Standard Compliance** — Explicit `User-Agent` and `x-tool` headers across scanning endpoints to retain access to `gti_assessment` and premium attributes.
-- **Public & Private Scanning** — Password-protected ZIP uploads, sandbox interaction rules, storage regions, and large file uploads (>32 MB via presigned upload URLs).
-- **Automated Polling** — Built-in analysis polling with configurable retry intervals and timeouts.
-- **Enterprise Alert Lifecycle** — Full status-transition coverage for ASM, DTM, and RS Alerts.
-- **Resilient Requests** — Stepped retry/backoff (5s/10s/15s) on HTTP 429 and 5xx responses.
-- **n8n Standards Compliant** — Verified against `eslint-plugin-n8n-nodes-base`'s `nodes` and `credentials` rule sets.
+```bash
+export N8N_CUSTOM_EXTENSIONS="/path/to/n8n-nodes-google-threat-intelligence/dist"
+n8n start
+```
 
----
+**Docker:**
 
-## Resources & Operations
+```dockerfile
+FROM n8nio/n8n:latest
+USER root
+RUN npm install -g n8n-nodes-google-threat-intelligence
+USER node
+```
+
+</details>
+
+## Operations
 
 8 resources, 29 operations:
 
@@ -54,6 +66,7 @@ This node provides native n8n integration for both the VirusTotal API v3 (`www.v
 | **ASM** *(Enterprise)* | Get All ASM Alerts | Search and retrieve all Attack Surface Management alerts/issues |
 | | Get ASM Alert | Retrieve a single ASM alert/issue detail by ID |
 | | Update ASM Alert Status | Update the status of an ASM alert/issue (12 status enums) |
+| | Get ASM Projects | List the ASM projects available to the credential |
 | **DTM** *(Enterprise)* | Get All DTM Alerts | List Digital Threat Monitoring alerts for the organization |
 | | Get DTM Alert | Retrieve a single DTM alert by ID |
 | | Update DTM Alert Status | Update the status or notes of a DTM alert |
@@ -75,56 +88,40 @@ This node provides native n8n integration for both the VirusTotal API v3 (`www.v
 | | Get RS Alert Finding | Retrieve a specific RS security finding by ID |
 | | Update RS Alert Status | Execute a state-transition action (Benign, Duplicate, Escalated, Triaged, etc.) |
 
-Operations marked *Enterprise* require premium API access and, for ASM/RS Alert, a GCP Project ID.
+Operations marked *Enterprise* require premium API access. RS Alert operations additionally require a GCP Project ID on the credential; ASM's alert/issue operations have their own separate, optional ASM Project ID field on the node itself. See [docs/google-threat-intelligence.md](docs/google-threat-intelligence.md) for the full operation reference.
 
----
+## Credentials
 
-## Installation
+You need a VirusTotal / Google Threat Intelligence account to use this node.
 
-### Option A: Local Development
+- **API Key** (`apiKey`, required) — sent as the `x-apikey` header for standard endpoints, or exchanged for a cached OAuth 2.0 bearer token for RS Alert's Enterprise endpoints. Get it from [VirusTotal API Key Settings](https://www.virustotal.com/gui/my-apikey).
+- **Project ID** (`projectId`, optional) — your organization's Google Cloud Project ID, required only for **RS Alert** operations. Find it in the URL when accessing GTI Alerts (`project=projects/your-project-ID`), or from your onboarding materials. (ASM's alert/issue operations have their own separate, optional Project ID field on the node itself — not this credential field.)
 
-```bash
-git clone <this-repository-url>
-cd n8n-nodes-google-threat-intelligence
-npm install
-npm run build      # or `npm run build:win` on Windows
-```
+ASM, DTM, Private Scanning, Feed Ingestion, and RS Alert operations require an Enterprise-tier API key; a standard/public key only works with IOC Enrichment, Public Scanning, and Vulnerability operations. See [docs/credentials.md](docs/credentials.md) for the full setup walkthrough.
 
-Point a local n8n instance at the built package via the `N8N_CUSTOM_EXTENSIONS` environment variable:
+To set up the credential: add a **Google Threat Intelligence** node, create a new credential, fill in the API Key (and Project ID if needed), save, then test with an operation such as **Get IP Report** for `8.8.8.8`.
 
-```bash
-export N8N_CUSTOM_EXTENSIONS="/path/to/n8n-nodes-google-threat-intelligence/dist"
-n8n start
-```
+## Compatibility
 
-Open `http://localhost:5678`, create a workflow, search for **Google Threat Intelligence**, and add the node.
+- Minimum n8n version: `1.0.0`
+- Minimum Node.js version: `18.17.0`
+- Minimum npm version: `9.0.0`
 
-### Option B: Install via n8n GUI (Community Nodes)
+No known version incompatibilities.
 
-1. Open your n8n Web UI.
-2. Go to **Settings** → **Community Nodes** → **Install a Community Node**.
-3. Enter package name: `n8n-nodes-google-threat-intelligence`.
-4. Agree to the terms and click **Install**.
+## Usage
 
-### Option C: Docker
+- **Dual authentication** — a single `x-apikey` header for standard VirusTotal endpoints, with automatic OAuth 2.0 token exchange (cached in memory) for RS Alert's Enterprise endpoints.
+- **Pagination** — ASM, DTM, RS Alert, and vulnerability listing expose a **Return All** toggle to auto-paginate, or manual page-size/cursor fields for single-page control.
+- **Public & Private Scanning** — password-protected ZIP uploads, sandbox interaction rules, storage regions, and large file uploads (files up to 650 MB; anything over 32 MB is automatically routed through a presigned upload URL instead of a direct multipart upload).
+- **Automated polling** — **Get Analysis** / **Get a Private URL/File Analysis** support built-in polling (`Wait for Completion`) with configurable retry interval and timeout until the scan reaches a terminal status.
+- **Resilient requests** — stepped retry/backoff (5s/10s/15s) on HTTP 429 and 5xx responses.
 
-```dockerfile
-FROM n8nio/n8n:latest
-USER root
-RUN npm install -g n8n-nodes-google-threat-intelligence
-USER node
-```
+## Resources
 
----
-
-## Credentials Setup
-
-1. Add a **Google Threat Intelligence** node to your workflow.
-2. Under **Credential to connect with**, select **Create New Credential**.
-3. Fill in:
-   - **API Key** (`apiKey`, required): Your VirusTotal / GTI API key.
-   - **Project ID** (`projectId`, optional): Your Google Cloud Project ID — required for ASM and RS Alert operations.
-4. Click **Save**, then test with an operation such as **Get IP Report** for `8.8.8.8`.
+- [n8n community nodes documentation](https://docs.n8n.io/integrations/#community-nodes)
+- [Google Threat Intelligence API documentation](https://gtidocs.virustotal.com/reference/api-overview)
+- [VirusTotal API key settings](https://www.virustotal.com/gui/my-apikey)
 
 ---
 

@@ -2,7 +2,11 @@ import type { IDataObject, IExecuteFunctions, INodeExecutionData, INodePropertie
 import { updateDisplayOptions } from 'n8n-workflow';
 
 import { apiRequest } from '../../../transport';
+import { utils } from '../../../helpers';
 import { Resource } from '../../../interfaces';
+
+// The API's own per-request page-size ceiling - not a user-facing cap.
+const DTM_PAGE_SIZE_MAX = 25;
 
 const properties: INodeProperties[] = [
 	{
@@ -11,6 +15,27 @@ const properties: INodeProperties[] = [
 		type: 'boolean',
 		default: false,
 		description: 'Whether to auto-paginate through every page and return all results, instead of just one page',
+	},
+	{
+		displayName: 'Simplify',
+		name: 'simplify',
+		type: 'boolean',
+		default: false,
+		description: 'Whether to return a simplified version of the response instead of the raw data',
+	},
+	{
+		displayName: 'Limit',
+		name: 'limit',
+		type: 'number',
+		default: DTM_PAGE_SIZE_MAX,
+		typeOptions: { minValue: 1 },
+		description:
+			'Max number of alerts to return in total. Automatically fetches multiple pages behind the scenes if needed - a higher value means more sequential API calls, which take longer and are more likely to hit rate limiting. Ignored when Return All is on.',
+		displayOptions: {
+			show: {
+				returnAll: [false],
+			},
+		},
 	},
 	{
 		displayName: 'Additional Fields',
@@ -67,6 +92,22 @@ const properties: INodeProperties[] = [
 				],
 			},
 			{
+				displayName: 'Monitor ID',
+				name: 'monitorId',
+				type: 'string',
+				default: '',
+				placeholder: 'e.g. c4fbb52bqsiatib6i4gg or c4fbb52bqsiatib6i4gg,c4fbb52bqsiatib6i4hh',
+				description: 'Filter by monitor ID(s) - comma-separated list to filter by multiple monitors',
+			},
+			{
+				displayName: 'Tags',
+				name: 'tags',
+				type: 'string',
+				default: '',
+				placeholder: 'e.g. urgent,vip-brand',
+				description: 'Filter by alert tag(s) - comma-separated list to filter by multiple tags',
+			},
+			{
 				displayName: 'Since',
 				name: 'since',
 				type: 'dateTime',
@@ -88,6 +129,23 @@ const properties: INodeProperties[] = [
 				typeOptions: { minValue: 0, maxValue: 100 },
 				description: 'Only return alerts with a maliciousness score greater than or equal to this value (0-100)',
 			},
+			{
+				displayName: 'Search',
+				name: 'search',
+				type: 'string',
+				default: '',
+				placeholder: 'e.g. alert_type:"Compromised Credentials" AND severity:high',
+				description: 'Lucene query string with AND/OR operators',
+			},
+		],
+	},
+	{
+		displayName: 'Sort',
+		name: 'sortOptions',
+		type: 'collection',
+		placeholder: 'Add Sort Option',
+		default: {},
+		options: [
 			{
 				displayName: 'Sort By',
 				name: 'sort',
@@ -111,22 +169,6 @@ const properties: INodeProperties[] = [
 					{ name: 'Descending', value: 'desc' },
 				],
 			},
-			{
-				displayName: 'Search',
-				name: 'search',
-				type: 'string',
-				default: '',
-				placeholder: 'e.g. alert_type:"Compromised Credentials" AND severity:high',
-				description: 'Lucene query string with AND/OR operators',
-			},
-			{
-				displayName: 'Page Size',
-				name: 'size',
-				type: 'number',
-				default: 20,
-				typeOptions: { minValue: 1, maxValue: 25 },
-				description: 'Number of results returned per page (max 25)',
-			},
 		],
 	},
 ];
@@ -142,48 +184,59 @@ export const description = updateDisplayOptions(displayOptions, properties);
 
 export async function execute(this: IExecuteFunctions, i: number): Promise<INodeExecutionData[]> {
 	const returnAll = this.getNodeParameter('returnAll', i, false) as boolean;
+	const simplify = this.getNodeParameter('simplify', i, false) as boolean;
 	const additionalFields = this.getNodeParameter('additionalFields', i, {}) as {
 		status?: string[];
 		severity?: string[];
 		alertType?: string[];
+		monitorId?: string;
+		tags?: string;
 		since?: string;
 		until?: string;
 		mscoreGte?: number;
+		search?: string;
+	};
+	const sortOptions = this.getNodeParameter('sortOptions', i, {}) as {
 		sort?: string;
 		order?: string;
-		search?: string;
-		size?: number;
 	};
+	const limit = returnAll ? undefined : (this.getNodeParameter('limit', i, DTM_PAGE_SIZE_MAX) as number);
+	// Only the FIRST request's size is under our control - continuation pages are fetched by
+	// following the server's own Link header URL verbatim (see below), which bakes in whatever
+	// page size the server used for it. So this can only ever shrink the first page, not the
+	// (unknown to us) last one - a deliberate, documented exception to the general "trim the
+	// final call" pattern used by the other resources' Limit implementations.
+	const size = limit === undefined ? DTM_PAGE_SIZE_MAX : Math.min(DTM_PAGE_SIZE_MAX, limit);
 
 	// The /dtm/alerts endpoint has no generic "filter" param - each of these is a dedicated,
 	// separately-named query parameter (confirmed against gtidocs.virustotal.com/reference/get-alerts).
-	const qs: Record<string, string | number | boolean> = {
-		size: additionalFields.size || 25,
-	};
+	const qs: Record<string, string | number | boolean> = { size };
 	if (additionalFields.search?.trim()) qs.search = additionalFields.search.trim();
 	if (additionalFields.since) qs.since = additionalFields.since;
 	if (additionalFields.until) qs.until = additionalFields.until;
 	if (additionalFields.mscoreGte) qs.mscore_gte = additionalFields.mscoreGte;
-	if (additionalFields.sort) qs.sort = additionalFields.sort;
-	if (additionalFields.order) qs.order = additionalFields.order;
+	if (sortOptions.sort) qs.sort = sortOptions.sort;
+	if (sortOptions.order) qs.order = sortOptions.order;
 
-	// "status", "severity", and "alert_type" are all repeatable (e.g. status=new&status=escalated)
-	// - the API rejects the bracket-notation array serialization n8n's default qs handling
-	// produces ("status[0] is not a supported query parameter"), so build the repeated params
-	// manually and append them to the endpoint path.
+	// "status", "severity", "alert_type", "monitor_id", and "tags" are all repeatable (e.g.
+	// status=new&status=escalated) - the API rejects the bracket-notation array serialization
+	// n8n's default qs handling produces ("status[0] is not a supported query parameter"), so
+	// build the repeated params manually and append them to the endpoint path.
+	const monitorIds = additionalFields.monitorId?.split(',').map((v) => v.trim()).filter(Boolean) ?? [];
+	const tags = additionalFields.tags?.split(',').map((v) => v.trim()).filter(Boolean) ?? [];
 	const repeatedParams = [
 		...(additionalFields.status ?? []).map((v) => `status=${encodeURIComponent(v)}`),
 		...(additionalFields.severity ?? []).map((v) => `severity=${encodeURIComponent(v)}`),
 		...(additionalFields.alertType ?? []).map((v) => `alert_type=${encodeURIComponent(v)}`),
+		...monitorIds.map((v) => `monitor_id=${encodeURIComponent(v)}`),
+		...tags.map((v) => `tags=${encodeURIComponent(v)}`),
 	].join('&');
 	const baseEndpoint = repeatedParams ? `/dtm/alerts?${repeatedParams}` : '/dtm/alerts';
 
 	const allItems: IDataObject[] = [];
 	let nextUrl: string | undefined;
-	let lastMeta: IDataObject = {};
-	const MAX_PAGES = 1000;
 
-	for (let page = 0; page < MAX_PAGES; page++) {
+	while (true) {
 		const response = (await apiRequest.call(
 			this,
 			nextUrl
@@ -201,36 +254,28 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 		const match = linkHeader.match(/<([^>]+)>;\s*rel="next"/i);
 		const nextLink = match?.[1];
 
-		allItems.push(...((body?.alerts ?? body?.data ?? body?.dtmAlerts ?? (Array.isArray(body) ? body : [])) as IDataObject[]));
-		lastMeta = { ...(body?.meta ?? {}), ...(nextLink ? { next_link: nextLink } : {}) };
+		const items = (body?.alerts ?? body?.data ?? body?.dtmAlerts ?? (Array.isArray(body) ? body : [])) as IDataObject[];
+		allItems.push(...(simplify ? items.map((it) => utils.simplifyDtmAlert(it)) : items));
 
-		if (!returnAll) {
-			if (nextLink) {
-				return [
-					{
-						json: { data: allItems, nextPageToken: nextLink },
-						pairedItem: { item: i },
-					},
-				];
-			} else {
-				return [
-					{
-						json: { data: allItems },
-						pairedItem: { item: i },
-					},
-				];
-			}
+		if (!nextLink || (limit !== undefined && allItems.length >= limit)) {
+			break;
 		}
 
-		if (!nextLink) break;
 		nextUrl = nextLink;
 	}
 
-	const hasMeta = Object.keys(lastMeta).length > 0;
+	const finalItems = limit !== undefined ? allItems.slice(0, limit) : allItems;
 
-	return allItems.map((item) => ({
+	if (limit !== undefined && finalItems.length < limit) {
+		this.addExecutionHints({
+			message: `Returned ${finalItems.length} item(s) - fewer than the requested limit of ${limit}, because no more matching results were available.`,
+			type: 'info',
+			location: 'outputPane',
+		});
+	}
+
+	return finalItems.map((item) => ({
 		json: item,
-		...(hasMeta ? { meta: lastMeta } : {}),
 		pairedItem: { item: i },
 	}));
 }

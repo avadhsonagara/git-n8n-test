@@ -15,13 +15,28 @@ const properties: INodeProperties[] = [
 		description: 'Whether to auto-paginate through every page and return all results, instead of just one page',
 	},
 	{
+		displayName: 'Simplify',
+		name: 'simplify',
+		type: 'boolean',
+		default: false,
+		description: 'Whether to return a simplified version of the response instead of the raw data',
+	},
+	local.rLimit,
+	{
 		displayName: 'Additional Fields',
 		name: 'additionalFields',
 		type: 'collection',
 		placeholder: 'Add Field',
 		default: {},
+		options: [local.rFilter],
+	},
+	{
+		displayName: 'Sort',
+		name: 'sortOptions',
+		type: 'collection',
+		placeholder: 'Add Sort Option',
+		default: {},
 		options: [
-			local.rFilter,
 			{
 				displayName: 'Order By',
 				name: 'orderBy',
@@ -30,8 +45,6 @@ const properties: INodeProperties[] = [
 				placeholder: 'e.g. audit.create_time desc',
 				description: 'Order by criteria (e.g. audit.create_time desc, severity_analysis.severity_level desc)',
 			},
-			local.rPageSize,
-			local.rCursor,
 		],
 	},
 ];
@@ -48,22 +61,28 @@ export const description = updateDisplayOptions(displayOptions, properties);
 export async function execute(this: IExecuteFunctions, i: number): Promise<INodeExecutionData[]> {
 	const projectId = await utils.getProjectId(this, i);
 	const returnAll = this.getNodeParameter('returnAll', i, false) as boolean;
+	const simplify = this.getNodeParameter('simplify', i, false) as boolean;
 	const additionalFields = this.getNodeParameter('additionalFields', i, {}) as {
 		filter?: string;
-		orderBy?: string;
-		pageSize?: number;
-		cursor?: string;
 	};
+	const sortOptions = this.getNodeParameter('sortOptions', i, {}) as { orderBy?: string };
+	// undefined (Return All) means "no cap" - every other case is a real target item count that
+	// may take more than one page to reach.
+	const limit = returnAll ? undefined : (this.getNodeParameter('limit', i, local.RS_PAGE_SIZE_MAX) as number);
 
 	const qs: IDataObject = {};
 	if (additionalFields.filter?.trim()) qs.filter = additionalFields.filter.trim();
-	if (additionalFields.orderBy?.trim()) qs.orderBy = additionalFields.orderBy.trim();
+	if (sortOptions.orderBy?.trim()) qs.orderBy = sortOptions.orderBy.trim();
 
 	const allItems: IDataObject[] = [];
-	let pageToken = additionalFields.cursor?.trim() || undefined;
-	const MAX_PAGES = 1000;
+	let pageToken: string | undefined;
 
-	for (let page = 0; page < MAX_PAGES; page++) {
+	while (true) {
+		// Always request the API's max per call, except the final call when Limit is set -
+		// then request exactly what's still needed so the last page isn't over-fetched.
+		const pageSize =
+			limit === undefined ? local.RS_PAGE_SIZE_MAX : Math.min(local.RS_PAGE_SIZE_MAX, limit - allItems.length);
+
 		const response = (await apiRequest.call(
 			this,
 			{
@@ -71,7 +90,7 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 				endpoint: local.rsAlertPath(projectId, 'alerts'),
 				qs: {
 					...qs,
-					pageSize: additionalFields.pageSize || 100,
+					pageSize,
 					...(pageToken ? { pageToken } : {}),
 				},
 				useGtiBase: true,
@@ -80,27 +99,29 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 			Resource.RsAlert,
 		)) as { alerts?: unknown[]; data?: unknown[]; nextPageToken?: string };
 
-		allItems.push(...((response.alerts ?? response.data ?? []) as IDataObject[]));
+		const items = (response.alerts ?? response.data ?? []) as IDataObject[];
+		allItems.push(...(simplify ? items.map((it) => utils.simplifyRsAlert(it)) : items));
 
-		if (!returnAll) {
-			if (response.nextPageToken) {
-				return this.helpers.constructExecutionMetaData(
-					this.helpers.returnJsonArray([{ data: allItems, nextPageToken: response.nextPageToken }]),
-					{ itemData: { item: i } }
-				);
-			} else {
-				return this.helpers.constructExecutionMetaData(
-					this.helpers.returnJsonArray([{ data: allItems }]),
-					{ itemData: { item: i } }
-				);
-			}
+		if (!response.nextPageToken || (limit !== undefined && allItems.length >= limit)) {
+			break;
 		}
 
-		if (!response.nextPageToken) break;
 		pageToken = response.nextPageToken;
 	}
 
-	return this.helpers.constructExecutionMetaData(this.helpers.returnJsonArray(allItems), {
-		itemData: { item: i },
-	});
+	// The API may return more than requested on the last page - never hand back more than asked.
+	const finalItems = limit !== undefined ? allItems.slice(0, limit) : allItems;
+
+	if (limit !== undefined && finalItems.length < limit) {
+		this.addExecutionHints({
+			message: `Returned ${finalItems.length} item(s) - fewer than the requested limit of ${limit}, because no more matching results were available.`,
+			type: 'info',
+			location: 'outputPane',
+		});
+	}
+
+	return finalItems.map((item) => ({
+		json: item,
+		pairedItem: { item: i },
+	}));
 }
