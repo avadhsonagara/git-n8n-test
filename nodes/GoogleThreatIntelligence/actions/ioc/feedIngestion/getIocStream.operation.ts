@@ -4,6 +4,9 @@ import { updateDisplayOptions } from 'n8n-workflow';
 import { apiRequest } from '../../../transport';
 import { Resource } from '../../../interfaces';
 
+// The API's own per-request page-size ceiling - not a user-facing cap.
+const IOC_STREAM_PAGE_SIZE_MAX = 40;
+
 const properties: INodeProperties[] = [
 	{
 		displayName: 'Return All',
@@ -14,11 +17,12 @@ const properties: INodeProperties[] = [
 	},
 	{
 		displayName: 'Limit',
-		name: 'resultsLimit',
+		name: 'limit',
 		type: 'number',
-		default: 10,
-		typeOptions: { minValue: 1, maxValue: 40 },
-		description: 'Max number of results to return (max 40). Ignored when Return All is on - the max page size is used automatically.',
+		default: IOC_STREAM_PAGE_SIZE_MAX,
+		typeOptions: { minValue: 1 },
+		description:
+			'Max number of results to return in total. Automatically fetches multiple pages behind the scenes if needed - a higher value means more sequential API calls, which take longer and are more likely to hit rate limiting. Ignored when Return All is on.',
 		displayOptions: {
 			show: {
 				returnAll: [false],
@@ -74,7 +78,7 @@ export const description = updateDisplayOptions(displayOptions, properties);
 
 export async function execute(this: IExecuteFunctions, i: number): Promise<INodeExecutionData[]> {
 	const returnAll = this.getNodeParameter('returnAll', i, false) as boolean;
-	const limit = returnAll ? 40 : (this.getNodeParameter('resultsLimit', i, 10) as number);
+	const limit = returnAll ? undefined : (this.getNodeParameter('limit', i, IOC_STREAM_PAGE_SIZE_MAX) as number);
 	const additionalFields = this.getNodeParameter('additionalFields', i, {}) as {
 		descriptorsOnly?: boolean;
 		filter?: string;
@@ -90,6 +94,9 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 	let cursor: string | undefined;
 
 	while (true) {
+		const pageSize =
+			limit === undefined ? IOC_STREAM_PAGE_SIZE_MAX : Math.min(IOC_STREAM_PAGE_SIZE_MAX, limit - allItems.length);
+
 		const response = (await apiRequest.call(
 			this,
 			{
@@ -97,7 +104,7 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 				endpoint: '/ioc_stream',
 				qs: {
 					...qs,
-					limit: Math.min(limit, 40),
+					limit: pageSize,
 					...(cursor ? { cursor } : {}),
 				},
 			},
@@ -106,14 +113,24 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 
 		allItems.push(...((response.data ?? []) as IDataObject[]));
 
-		if (!returnAll || !response.meta?.cursor) {
+		if (!response.meta?.cursor || (limit !== undefined && allItems.length >= limit)) {
 			break;
 		}
 
 		cursor = response.meta.cursor;
 	}
 
-	return allItems.map((item) => ({
+	const finalItems = limit !== undefined ? allItems.slice(0, limit) : allItems;
+
+	if (limit !== undefined && finalItems.length < limit) {
+		this.addExecutionHints({
+			message: `Returned ${finalItems.length} item(s) - fewer than the requested limit of ${limit}, because no more matching results were available.`,
+			type: 'info',
+			location: 'outputPane',
+		});
+	}
+
+	return finalItems.map((item) => ({
 		json: item,
 		pairedItem: { item: i },
 	}));

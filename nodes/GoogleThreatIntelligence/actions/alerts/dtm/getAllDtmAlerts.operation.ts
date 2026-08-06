@@ -5,6 +5,9 @@ import { apiRequest } from '../../../transport';
 import { utils } from '../../../helpers';
 import { Resource } from '../../../interfaces';
 
+// The API's own per-request page-size ceiling - not a user-facing cap.
+const DTM_PAGE_SIZE_MAX = 25;
+
 const properties: INodeProperties[] = [
 	{
 		displayName: 'Return All',
@@ -21,13 +24,13 @@ const properties: INodeProperties[] = [
 		description: 'Whether to return a simplified version of the response instead of the raw data',
 	},
 	{
-		displayName: 'Page Size',
-		name: 'size',
+		displayName: 'Limit',
+		name: 'limit',
 		type: 'number',
-		default: 25,
-		typeOptions: { minValue: 1, maxValue: 25 },
+		default: DTM_PAGE_SIZE_MAX,
+		typeOptions: { minValue: 1 },
 		description:
-			'Number of results returned per page (max 25). Ignored when Return All is on - the max page size is used automatically.',
+			'Max number of alerts to return in total. Automatically fetches multiple pages behind the scenes if needed - a higher value means more sequential API calls, which take longer and are more likely to hit rate limiting. Ignored when Return All is on.',
 		displayOptions: {
 			show: {
 				returnAll: [false],
@@ -197,7 +200,13 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 		sort?: string;
 		order?: string;
 	};
-	const size = returnAll ? 25 : (this.getNodeParameter('size', i, 25) as number);
+	const limit = returnAll ? undefined : (this.getNodeParameter('limit', i, DTM_PAGE_SIZE_MAX) as number);
+	// Only the FIRST request's size is under our control - continuation pages are fetched by
+	// following the server's own Link header URL verbatim (see below), which bakes in whatever
+	// page size the server used for it. So this can only ever shrink the first page, not the
+	// (unknown to us) last one - a deliberate, documented exception to the general "trim the
+	// final call" pattern used by the other resources' Limit implementations.
+	const size = limit === undefined ? DTM_PAGE_SIZE_MAX : Math.min(DTM_PAGE_SIZE_MAX, limit);
 
 	// The /dtm/alerts endpoint has no generic "filter" param - each of these is a dedicated,
 	// separately-named query parameter (confirmed against gtidocs.virustotal.com/reference/get-alerts).
@@ -248,14 +257,24 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 		const items = (body?.alerts ?? body?.data ?? body?.dtmAlerts ?? (Array.isArray(body) ? body : [])) as IDataObject[];
 		allItems.push(...(simplify ? items.map((it) => utils.simplifyDtmAlert(it)) : items));
 
-		if (!returnAll || !nextLink) {
+		if (!nextLink || (limit !== undefined && allItems.length >= limit)) {
 			break;
 		}
 
 		nextUrl = nextLink;
 	}
 
-	return allItems.map((item) => ({
+	const finalItems = limit !== undefined ? allItems.slice(0, limit) : allItems;
+
+	if (limit !== undefined && finalItems.length < limit) {
+		this.addExecutionHints({
+			message: `Returned ${finalItems.length} item(s) - fewer than the requested limit of ${limit}, because no more matching results were available.`,
+			type: 'info',
+			location: 'outputPane',
+		});
+	}
+
+	return finalItems.map((item) => ({
 		json: item,
 		pairedItem: { item: i },
 	}));

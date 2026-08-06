@@ -21,7 +21,7 @@ const properties: INodeProperties[] = [
 		default: false,
 		description: 'Whether to return a simplified version of the response instead of the raw data',
 	},
-	local.rPageSize,
+	local.rLimit,
 	{
 		displayName: 'Additional Fields',
 		name: 'additionalFields',
@@ -48,9 +48,7 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 	const additionalFields = this.getNodeParameter('additionalFields', i, {}) as {
 		filter?: string;
 	};
-	const pageSize = returnAll
-		? local.RS_PAGE_SIZE_MAX
-		: (this.getNodeParameter('pageSize', i, local.RS_PAGE_SIZE_MAX) as number);
+	const limit = returnAll ? undefined : (this.getNodeParameter('limit', i, local.RS_PAGE_SIZE_MAX) as number);
 
 	const qs: IDataObject = {};
 	if (additionalFields.filter?.trim()) qs.filter = additionalFields.filter.trim();
@@ -59,6 +57,9 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 	let pageToken: string | undefined;
 
 	while (true) {
+		const pageSize =
+			limit === undefined ? local.RS_PAGE_SIZE_MAX : Math.min(local.RS_PAGE_SIZE_MAX, limit - allItems.length);
+
 		const response = (await apiRequest.call(
 			this,
 			{
@@ -78,14 +79,24 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 		const items = (response.findings ?? response.data ?? []) as IDataObject[];
 		allItems.push(...(simplify ? items.map((it) => utils.simplifyRsFinding(it)) : items));
 
-		if (!returnAll || !response.nextPageToken) {
+		if (!response.nextPageToken || (limit !== undefined && allItems.length >= limit)) {
 			break;
 		}
 
 		pageToken = response.nextPageToken;
 	}
 
-	return allItems.map((item) => ({
+	const finalItems = limit !== undefined ? allItems.slice(0, limit) : allItems;
+
+	if (limit !== undefined && finalItems.length < limit) {
+		this.addExecutionHints({
+			message: `Returned ${finalItems.length} item(s) - fewer than the requested limit of ${limit}, because no more matching results were available.`,
+			type: 'info',
+			location: 'outputPane',
+		});
+	}
+
+	return finalItems.map((item) => ({
 		json: item,
 		pairedItem: { item: i },
 	}));

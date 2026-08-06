@@ -21,7 +21,7 @@ const properties: INodeProperties[] = [
 		default: false,
 		description: 'Whether to return a simplified version of the response instead of the raw data',
 	},
-	local.rPageSize,
+	local.rLimit,
 	{
 		displayName: 'Additional Fields',
 		name: 'additionalFields',
@@ -66,9 +66,9 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 		filter?: string;
 	};
 	const sortOptions = this.getNodeParameter('sortOptions', i, {}) as { orderBy?: string };
-	const pageSize = returnAll
-		? local.RS_PAGE_SIZE_MAX
-		: (this.getNodeParameter('pageSize', i, local.RS_PAGE_SIZE_MAX) as number);
+	// undefined (Return All) means "no cap" - every other case is a real target item count that
+	// may take more than one page to reach.
+	const limit = returnAll ? undefined : (this.getNodeParameter('limit', i, local.RS_PAGE_SIZE_MAX) as number);
 
 	const qs: IDataObject = {};
 	if (additionalFields.filter?.trim()) qs.filter = additionalFields.filter.trim();
@@ -78,6 +78,11 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 	let pageToken: string | undefined;
 
 	while (true) {
+		// Always request the API's max per call, except the final call when Limit is set -
+		// then request exactly what's still needed so the last page isn't over-fetched.
+		const pageSize =
+			limit === undefined ? local.RS_PAGE_SIZE_MAX : Math.min(local.RS_PAGE_SIZE_MAX, limit - allItems.length);
+
 		const response = (await apiRequest.call(
 			this,
 			{
@@ -97,14 +102,25 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 		const items = (response.alerts ?? response.data ?? []) as IDataObject[];
 		allItems.push(...(simplify ? items.map((it) => utils.simplifyRsAlert(it)) : items));
 
-		if (!returnAll || !response.nextPageToken) {
+		if (!response.nextPageToken || (limit !== undefined && allItems.length >= limit)) {
 			break;
 		}
 
 		pageToken = response.nextPageToken;
 	}
 
-	return allItems.map((item) => ({
+	// The API may return more than requested on the last page - never hand back more than asked.
+	const finalItems = limit !== undefined ? allItems.slice(0, limit) : allItems;
+
+	if (limit !== undefined && finalItems.length < limit) {
+		this.addExecutionHints({
+			message: `Returned ${finalItems.length} item(s) - fewer than the requested limit of ${limit}, because no more matching results were available.`,
+			type: 'info',
+			location: 'outputPane',
+		});
+	}
+
+	return finalItems.map((item) => ({
 		json: item,
 		pairedItem: { item: i },
 	}));

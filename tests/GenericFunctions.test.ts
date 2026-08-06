@@ -361,9 +361,13 @@ describe('apiRequest stepped retry policy', () => {
         httpRequest: jest.fn().mockImplementation(() => {
           attempts++;
           if (attempts === 1) {
-            return Promise.reject({ statusCode: 500, message: 'Internal Server Error' });
+            return Promise.resolve({
+              statusCode: 500,
+              headers: {},
+              body: { error: { message: 'Internal Server Error' } },
+            });
           }
-          return Promise.resolve({ statusCode: 200, body: { data: { id: '8.8.8.8' } } });
+          return Promise.resolve({ statusCode: 200, headers: {}, body: { data: { id: '8.8.8.8' } } });
         }),
       },
     };
