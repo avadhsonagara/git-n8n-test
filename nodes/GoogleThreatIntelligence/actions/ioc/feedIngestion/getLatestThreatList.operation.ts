@@ -5,6 +5,7 @@ import * as local from './commonDescription';
 
 const properties: INodeProperties[] = [
 	local.rThreatListId,
+	local.rThreatListSimplify,
 	{
 		displayName: 'Additional Fields',
 		name: 'additionalFields',
@@ -26,7 +27,8 @@ export const description = updateDisplayOptions(displayOptions, properties);
 
 export async function execute(this: IExecuteFunctions, i: number): Promise<INodeExecutionData[]> {
 	const threatListId = this.getNodeParameter('threatListId', i) as string;
+	const simplify = this.getNodeParameter('simplify', i, false) as boolean;
 	const additionalFields = this.getNodeParameter('additionalFields', i, {});
 
-	return local.executeThreatList(this, i, `/threat_lists/${threatListId}/latest`, additionalFields as any);
+	return local.executeThreatList(this, i, `/threat_lists/${threatListId}/latest`, additionalFields as any, simplify);
 }

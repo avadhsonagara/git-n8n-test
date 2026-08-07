@@ -2,6 +2,7 @@ import type { IDataObject, IExecuteFunctions, INodeExecutionData, INodePropertie
 import { updateDisplayOptions } from 'n8n-workflow';
 
 import { apiRequest } from '../../../transport';
+import { utils } from '../../../helpers';
 import { Resource } from '../../../interfaces';
 
 // The API's own per-request page-size ceiling - not a user-facing cap.
@@ -14,6 +15,13 @@ const properties: INodeProperties[] = [
 		type: 'boolean',
 		default: false,
 		description: 'Whether to auto-paginate through every page and return all results, instead of just one page',
+	},
+	{
+		displayName: 'Simplify',
+		name: 'simplify',
+		type: 'boolean',
+		default: false,
+		description: 'Whether to return a simplified version of the response instead of the raw data',
 	},
 	{
 		displayName: 'Limit',
@@ -78,6 +86,7 @@ export const description = updateDisplayOptions(displayOptions, properties);
 
 export async function execute(this: IExecuteFunctions, i: number): Promise<INodeExecutionData[]> {
 	const returnAll = this.getNodeParameter('returnAll', i, false) as boolean;
+	const simplify = this.getNodeParameter('simplify', i, false) as boolean;
 	const limit = returnAll ? undefined : (this.getNodeParameter('limit', i, IOC_STREAM_PAGE_SIZE_MAX) as number);
 	const additionalFields = this.getNodeParameter('additionalFields', i, {}) as {
 		descriptorsOnly?: boolean;
@@ -111,7 +120,8 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 			Resource.FeedIngestion,
 		)) as { data?: unknown[]; meta?: { cursor?: string } };
 
-		allItems.push(...((response.data ?? []) as IDataObject[]));
+		const items = (response.data ?? []) as IDataObject[];
+		allItems.push(...(simplify ? items.map((it) => utils.simplifyIocStreamItem(it)) : items));
 
 		if (!response.meta?.cursor || (limit !== undefined && allItems.length >= limit)) {
 			break;

@@ -47,12 +47,10 @@ function extractApiErrorMessage(error: unknown): string {
 }
 
 /**
- * Node-level credential test (used from this node's credential picker, richer than the
- * credential type's own standalone test): validates the API key by exchanging it for a GTI/RS
- * Alert OAuth token - the actual auth flow RS Alert operations depend on - then, only if a
- * Project ID was entered, reuses that token to call the RS Alert list endpoint for that project,
- * which is the only way to actually confirm the Project ID is both valid and accessible to this
- * key.
+ * Validates the API key by exchanging it for a GTI/RS Alert OAuth token - the actual auth flow RS
+ * Alert operations depend on - then, only if a Project ID was entered, reuses that token to call
+ * the RS Alert list endpoint for that project, which is the only way to actually confirm the
+ * Project ID is both valid and accessible to this key.
  */
 export async function testGoogleThreatIntelligenceApi(
 	this: ICredentialTestFunctions,

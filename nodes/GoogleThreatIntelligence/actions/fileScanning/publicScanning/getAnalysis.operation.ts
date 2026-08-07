@@ -1,9 +1,12 @@
-import type { IExecuteFunctions, INodeExecutionData, INodeProperties } from 'n8n-workflow';
+import type { IDataObject, IExecuteFunctions, INodeExecutionData, INodeProperties } from 'n8n-workflow';
 import { updateDisplayOptions } from 'n8n-workflow';
 
 import { apiRequest } from '../../../transport';
 import { utils } from '../../../helpers';
 import { Resource, IScanOptions } from '../../../interfaces';
+
+// /analyses/{id} honors attributes= filtering the same way /files, /urls, and /collections do.
+const SIMPLIFIED_FIELDS = ['status', 'stats', 'gti_assessment', 'date', 'url', 'final_url', 'web_category', 'tags'];
 
 const properties: INodeProperties[] = [
 	{
@@ -14,6 +17,13 @@ const properties: INodeProperties[] = [
 		default: '',
 		placeholder: 'e.g. u-12345abc...',
 		description: 'The analysis ID returned after submitting a file or URL',
+	},
+	{
+		displayName: 'Simplify',
+		name: 'simplify',
+		type: 'boolean',
+		default: false,
+		description: 'Whether to return a simplified version of the response instead of the raw data',
 	},
 	{
 		displayName: 'Wait for Completion',
@@ -61,6 +71,7 @@ export const description = updateDisplayOptions(displayOptions, properties);
 
 export async function execute(this: IExecuteFunctions, i: number): Promise<INodeExecutionData[]> {
 	const cleanAnalysisId = (this.getNodeParameter('analysisId', i) as string).trim();
+	const simplify = this.getNodeParameter('simplify', i, false) as boolean;
 	const waitForCompletion = this.getNodeParameter('waitForCompletion', i, false) as boolean;
 
 	if (waitForCompletion) {
@@ -69,22 +80,31 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 		const scanOptions: IScanOptions = { waitForCompletion: true, pollInterval, timeout };
 		const finalAnalysis = await utils.pollAnalysis(this, cleanAnalysisId, false, scanOptions, i);
 
-		return this.helpers.constructExecutionMetaData(
-			this.helpers.returnJsonArray({
-				data: finalAnalysis,
-				...(finalAnalysis.meta ? { meta: finalAnalysis.meta } : {}),
-			} as any),
-			{ itemData: { item: i } },
-		);
+		const wrapped: IDataObject = {
+			data: finalAnalysis,
+			...(finalAnalysis.meta ? { meta: finalAnalysis.meta } : {}),
+		};
+		const result = simplify ? utils.simplifyAnalysis(wrapped, SIMPLIFIED_FIELDS) : wrapped;
+
+		return this.helpers.constructExecutionMetaData(this.helpers.returnJsonArray(result), {
+			itemData: { item: i },
+		});
 	}
 
 	const response = (await apiRequest.call(
 		this,
-		{ method: 'GET', endpoint: `/analyses/${cleanAnalysisId}` },
+		{
+			method: 'GET',
+			endpoint: `/analyses/${cleanAnalysisId}`,
+			// Ask the API to return only the fields we need - smaller response, no client-side stripping.
+			qs: simplify ? { attributes: SIMPLIFIED_FIELDS.join(',') } : undefined,
+		},
 		Resource.PublicScanning,
-	)) as { data: unknown; meta?: unknown };
+	)) as IDataObject;
 
-	return this.helpers.constructExecutionMetaData(this.helpers.returnJsonArray(response as any), {
+	const result = simplify ? utils.simplifyAnalysis(response, SIMPLIFIED_FIELDS) : response;
+
+	return this.helpers.constructExecutionMetaData(this.helpers.returnJsonArray(result), {
 		itemData: { item: i },
 	});
 }

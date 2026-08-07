@@ -1,4 +1,4 @@
-import type { IExecuteFunctions, INodeExecutionData, INodeProperties } from 'n8n-workflow';
+import type { IDataObject, IExecuteFunctions, INodeExecutionData, INodeProperties } from 'n8n-workflow';
 import { updateDisplayOptions } from 'n8n-workflow';
 
 import { apiRequest } from '../../../transport';
@@ -6,8 +6,29 @@ import { utils } from '../../../helpers';
 import { Resource } from '../../../interfaces';
 import * as local from './commonDescription';
 
+// Matches the field list scanPrivateUrl's own Simplify option resolves the report to, for
+// consistency between "submit + simplify" and "look up an existing report + simplify".
+const SIMPLIFIED_FIELDS = [
+	'url',
+	'last_http_response_headers',
+	'last_http_response_content_length',
+	'title',
+	'last_http_response_code',
+	'tld',
+	'tags',
+	'gti_assessment',
+	'threat_severity',
+];
+
 const properties: INodeProperties[] = [
 	local.rUrlValue,
+	{
+		displayName: 'Simplify',
+		name: 'simplify',
+		type: 'boolean',
+		default: false,
+		description: 'Whether to return a simplified version of the response instead of the raw data',
+	},
 	{
 		displayName: 'Additional Fields',
 		name: 'additionalFields',
@@ -34,15 +55,23 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 
 	const rawUrl = (this.getNodeParameter('urlValue', i) as string).trim();
 	const id = utils.encodeUrlForVt(rawUrl);
+	const simplify = this.getNodeParameter('simplify', i, false) as boolean;
 
 	try {
 		const response = (await apiRequest.call(
 			this,
-			{ method: 'GET', endpoint: `/private/urls/${id}`, headers: extraHeaders },
+			{
+				method: 'GET',
+				endpoint: `/private/urls/${id}`,
+				headers: extraHeaders,
+				qs: simplify ? { attributes: SIMPLIFIED_FIELDS.join(',') } : undefined,
+			},
 			Resource.PrivateScanning,
-		)) as { data: unknown };
+		)) as IDataObject;
 
-		return this.helpers.constructExecutionMetaData(this.helpers.returnJsonArray(response as any), {
+		const result = simplify ? utils.simplifyIocAttributes(response, SIMPLIFIED_FIELDS, { includeId: false }) : response;
+
+		return this.helpers.constructExecutionMetaData(this.helpers.returnJsonArray(result), {
 			itemData: { item: i },
 		});
 	} catch (error) {

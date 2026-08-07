@@ -326,6 +326,32 @@ export function buildWidgetUrl(
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
+ * `gti_assessment` is a deeply nested object (contributing_factors, gti_description_cards, etc.)
+ * - flatten it down to the 3 leaf values that are actually useful in a simplified view. Raw shape
+ * is `{ verdict: { value }, severity: { value }, threat_score: { value }, ... }`.
+ */
+function simplifyGtiAssessment(gtiAssessment: unknown): IDataObject | null {
+  if (!gtiAssessment || typeof gtiAssessment !== 'object') return null;
+  const g = gtiAssessment as IDataObject;
+  const verdict = (g.verdict as IDataObject) ?? {};
+  const severity = (g.severity as IDataObject) ?? {};
+  const threatScore = (g.threat_score as IDataObject) ?? {};
+  return {
+    verdict: verdict.value ?? null,
+    severity: severity.value ?? null,
+    threat_score: threatScore.value ?? null,
+  };
+}
+
+/** Shared field lookup for the simplify* functions below - flattens `gti_assessment`, passes everything else through as-is. */
+function resolveAttributeField(attributes: IDataObject, field: string): IDataObject[keyof IDataObject] {
+  if (field === 'gti_assessment') {
+    return simplifyGtiAssessment(attributes.gti_assessment);
+  }
+  return attributes[field] !== undefined ? attributes[field] : null;
+}
+
+/**
  * Extracts `id` (unless `includeId` is false) plus the requested `attributes` fields from a
  * VT-style JSON:API IOC report (`{ data: { id, type, attributes: {...} } }`) for the "Simplify"
  * node option on IP/Domain/URL/File reports. Pair with an `attributes=<fields>` query param on
@@ -343,7 +369,7 @@ export function simplifyIocAttributes(
 
   const simplified: IDataObject = options.includeId === false ? {} : { id: data.id };
   for (const field of fields) {
-    simplified[field] = attributes[field] !== undefined ? attributes[field] : null;
+    simplified[field] = resolveAttributeField(attributes, field);
   }
   return simplified;
 }
@@ -355,16 +381,16 @@ export function simplifyIocAttributes(
 export function simplifyAsmAlert(alert: IDataObject): IDataObject {
   const summary = (alert.summary as IDataObject) ?? {};
   return {
-    uid: alert.uid,
-    name: alert.pretty_name,
-    entity_name: alert.entity_name,
-    entity_type: alert.entity_type,
-    severity: summary.severity,
-    status: summary.status,
-    confidence: summary.confidence,
-    category: summary.category,
-    first_seen: alert.first_seen,
-    last_seen: alert.last_seen,
+    uid: alert.uid ?? null,
+    name: alert.pretty_name ?? null,
+    entity_name: alert.entity_name ?? null,
+    entity_type: alert.entity_type ?? null,
+    severity: summary.severity ?? null,
+    status: summary.status ?? null,
+    confidence: summary.confidence ?? null,
+    category: summary.category ?? null,
+    first_seen: alert.first_seen ?? null,
+    last_seen: alert.last_seen ?? null,
   };
 }
 
@@ -374,16 +400,16 @@ export function simplifyAsmAlert(alert: IDataObject): IDataObject {
  */
 export function simplifyDtmAlert(alert: IDataObject): IDataObject {
   return {
-    id: alert.id,
-    monitor_id: alert.monitor_id,
-    title: alert.title,
-    status: alert.status,
-    alert_type: alert.alert_type,
-    severity: alert.severity,
-    indicator_mscore: alert.indicator_mscore,
-    confidence: alert.confidence,
-    created_at: alert.created_at,
-    updated_at: alert.updated_at,
+    id: alert.id ?? null,
+    monitor_id: alert.monitor_id ?? null,
+    title: alert.title ?? null,
+    status: alert.status ?? null,
+    alert_type: alert.alert_type ?? null,
+    severity: alert.severity ?? null,
+    indicator_mscore: alert.indicator_mscore ?? null,
+    confidence: alert.confidence ?? null,
+    created_at: alert.created_at ?? null,
+    updated_at: alert.updated_at ?? null,
   };
 }
 
@@ -392,12 +418,12 @@ export function simplifyRsAlert(alert: IDataObject): IDataObject {
   const severityAnalysis = (alert.severityAnalysis as IDataObject) ?? {};
   const priorityAnalysis = (alert.priorityAnalysis as IDataObject) ?? {};
   return {
-    name: alert.name,
-    displayName: alert.displayName,
-    state: alert.state,
-    severityLevel: severityAnalysis.severityLevel,
-    priorityLevel: priorityAnalysis.priorityLevel,
-    findingCount: alert.findingCount,
+    name: alert.name ?? null,
+    displayName: alert.displayName ?? null,
+    state: alert.state ?? null,
+    severityLevel: severityAnalysis.severityLevel ?? null,
+    priorityLevel: priorityAnalysis.priorityLevel ?? null,
+    findingCount: alert.findingCount ?? null,
   };
 }
 
@@ -405,12 +431,83 @@ export function simplifyRsAlert(alert: IDataObject): IDataObject {
 export function simplifyRsFinding(finding: IDataObject): IDataObject {
   const severityAnalysis = (finding.severityAnalysis as IDataObject) ?? {};
   return {
-    name: finding.name,
-    displayName: finding.displayName,
-    severity: finding.severity,
-    severityLevel: severityAnalysis.severityLevel,
-    provider: finding.provider,
+    name: finding.name ?? null,
+    displayName: finding.displayName ?? null,
+    severity: finding.severity ?? null,
+    severityLevel: severityAnalysis.severityLevel ?? null,
+    provider: finding.provider ?? null,
   };
+}
+
+/**
+ * Simplifies a threat-list IoC entry (JSON format only - CSV/MISP/STIX are raw strings with
+ * nothing to simplify) for the "Simplify" node option. Same `{ id, type, attributes }` shape as
+ * an IOC Enrichment report, just without the `{ data: {...} }` envelope.
+ */
+const THREAT_LIST_SIMPLIFIED_FIELDS = [
+  'meaningful_name',
+  'md5',
+  'gti_assessment',
+  'last_analysis_stats',
+  'positives',
+  'tags',
+  'type_tags',
+  'first_submission_date',
+];
+
+export function simplifyThreatListIoc(ioc: IDataObject): IDataObject {
+  const attributes = (ioc.attributes as IDataObject) ?? {};
+  const simplified: IDataObject = { id: ioc.id ?? null, type: ioc.type ?? null };
+  for (const field of THREAT_LIST_SIMPLIFIED_FIELDS) {
+    simplified[field] = resolveAttributeField(attributes, field);
+  }
+  return simplified;
+}
+
+/**
+ * Simplifies a scan analysis result (`{ data: { id, type, attributes: {...} }, meta?: {...} }`)
+ * for the "Simplify" node option on Get Analysis / Get Private Analysis. `meta` (url_info/
+ * file_info - identifies what was actually analyzed) is preserved as-is rather than counted
+ * against the field budget, same treatment as `id`/`type`. A field the API didn't return is
+ * still included, as `null`.
+ */
+export function simplifyAnalysis(response: IDataObject, fields: string[]): IDataObject {
+  const data = (response.data as IDataObject) ?? {};
+  const attributes = (data.attributes as IDataObject) ?? {};
+
+  const simplified: IDataObject = { id: data.id ?? null, type: data.type ?? null };
+  for (const field of fields) {
+    simplified[field] = resolveAttributeField(attributes, field);
+  }
+  if (response.meta !== undefined) simplified.meta = response.meta;
+  return simplified;
+}
+
+/**
+ * Simplifies an IoC Stream notification entry (same `{ id, type, attributes }` shape as an IOC
+ * Enrichment report, just without the `{ data: {...} }` envelope) for the "Simplify" node option
+ * on Get IoC Stream. Entries can be any IOC type (file/domain/url/
+ * ip_address), so the field list favors ones present across most types; a field the API didn't
+ * return for a given entry's type is still included, as `null`.
+ */
+const IOC_STREAM_SIMPLIFIED_FIELDS = [
+  'gti_assessment',
+  'last_analysis_stats',
+  'threat_severity',
+  'meaningful_name',
+  'categories',
+  'reputation',
+  'total_votes',
+  'tags',
+];
+
+export function simplifyIocStreamItem(item: IDataObject): IDataObject {
+  const attributes = (item.attributes as IDataObject) ?? {};
+  const simplified: IDataObject = { id: item.id ?? null, type: item.type ?? null };
+  for (const field of IOC_STREAM_SIMPLIFIED_FIELDS) {
+    simplified[field] = resolveAttributeField(attributes, field);
+  }
+  return simplified;
 }
 
 /**
@@ -425,7 +522,7 @@ export function simplifyVulnerabilityItem(item: IDataObject, fields: string[]): 
 
   const simplified: IDataObject = { id: attributes.cve_id ?? null };
   for (const field of fields) {
-    simplified[field] = attributes[field] !== undefined ? attributes[field] : null;
+    simplified[field] = resolveAttributeField(attributes, field);
   }
   return simplified;
 }
