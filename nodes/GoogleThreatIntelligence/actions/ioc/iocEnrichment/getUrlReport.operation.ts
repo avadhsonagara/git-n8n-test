@@ -5,7 +5,18 @@ import { apiRequest } from '../../../transport';
 import { utils } from '../../../helpers';
 import { Resource } from '../../../interfaces';
 
-const SIMPLIFIED_FIELDS = ['reputation', 'last_analysis_stats', 'last_analysis_date', 'title', 'url', 'tags'];
+const SIMPLIFIED_FIELDS = [
+	'url',
+	'last_analysis_stats',
+	'threat_severity',
+	'categories',
+	'reputation',
+	'user_agent',
+	'tld',
+	'gti_assessment',
+	'total_votes',
+	'title',
+];
 
 const properties: INodeProperties[] = [
 	{
@@ -43,11 +54,18 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 	try {
 		const response = (await apiRequest.call(
 			this,
-			{ method: 'GET', endpoint: `/urls/${id}` },
+			{
+				method: 'GET',
+				endpoint: `/urls/${id}`,
+				// Ask the API to return only the fields we need - smaller response, no client-side stripping.
+				qs: simplify ? { attributes: SIMPLIFIED_FIELDS.join(',') } : undefined,
+			},
 			Resource.IocEnrichment,
 		)) as IDataObject;
 
-		const result = simplify ? utils.simplifyIocReport(response, SIMPLIFIED_FIELDS) : response;
+		const result = simplify
+			? utils.simplifyIocAttributes(response, SIMPLIFIED_FIELDS, { includeId: false })
+			: response;
 
 		return this.helpers.constructExecutionMetaData(this.helpers.returnJsonArray(result), {
 			itemData: { item: i },

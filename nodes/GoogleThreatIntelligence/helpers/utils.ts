@@ -326,26 +326,24 @@ export function buildWidgetUrl(
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * Extracts a small, high-value subset of fields from a VT-style JSON:API report
- * (`{ data: { id, type, attributes: {...} } }`) for the "Simplify" node option.
- * `attributes.gti_assessment.{severity,threat_score,verdict}.value` and `.description` are
- * always present (guaranteed by the `x-tool` header on every request).
+ * Extracts `id` (unless `includeId` is false) plus the requested `attributes` fields from a
+ * VT-style JSON:API IOC report (`{ data: { id, type, attributes: {...} } }`) for the "Simplify"
+ * node option on IP/Domain/URL/File reports. Pair with an `attributes=<fields>` query param on
+ * the request so the API itself only returns these fields. A field the API didn't return for this
+ * IOC (e.g. no `tags` set) is still included, as `null`, so the output always has a consistent,
+ * predictable shape.
  */
-export function simplifyIocReport(response: unknown, fields: string[]): IDataObject {
+export function simplifyIocAttributes(
+  response: unknown,
+  fields: string[],
+  options: { includeId?: boolean } = {},
+): IDataObject {
   const data = (response as IDataObject).data as IDataObject;
-  const attributes = data.attributes as IDataObject;
-  const gtiAssessment = attributes.gti_assessment as IDataObject;
+  const attributes = (data.attributes as IDataObject) ?? {};
 
-  const simplified: IDataObject = {
-    id: data.id,
-    type: data.type,
-    severity: (gtiAssessment.severity as IDataObject).value,
-    threat_score: (gtiAssessment.threat_score as IDataObject).value,
-    verdict: (gtiAssessment.verdict as IDataObject).value,
-    gti_description: gtiAssessment.description,
-  };
+  const simplified: IDataObject = options.includeId === false ? {} : { id: data.id };
   for (const field of fields) {
-    if (attributes[field] !== undefined) simplified[field] = attributes[field];
+    simplified[field] = attributes[field] !== undefined ? attributes[field] : null;
   }
   return simplified;
 }
@@ -417,23 +415,19 @@ export function simplifyRsFinding(finding: IDataObject): IDataObject {
 
 /**
  * Simplifies a vulnerability collection item (already unwrapped `{ id, type, attributes }`, not
- * the full `{ data: {...} }` response envelope) for the "Simplify" node option.
+ * the full `{ data: {...} }` response envelope) for the "Simplify" node option. Unlike other IOC
+ * types, the output `id` is `attributes.cve_id` (e.g. "CVE-2021-44228") - the collection's own
+ * `id` (e.g. "vulnerability--cve-2021-44228") is not user-facing. A field the API didn't return
+ * is still included, as `null`, so the output always has a consistent, predictable shape.
  */
-export function simplifyVulnerabilityItem(item: IDataObject): IDataObject {
+export function simplifyVulnerabilityItem(item: IDataObject, fields: string[]): IDataObject {
   const attributes = (item.attributes as IDataObject) ?? {};
-  const cvss = (attributes.cvss as IDataObject) ?? {};
-  const cvssv3 = (cvss.cvssv3_x as IDataObject) ?? {};
-  return {
-    id: item.id,
-    type: item.type,
-    name: attributes.name,
-    cve_id: attributes.cve_id,
-    risk_rating: attributes.risk_rating,
-    priority: attributes.priority,
-    exploitation_state: attributes.exploitation_state,
-    cvss_base_score: cvssv3.base_score,
-    status: attributes.status,
-  };
+
+  const simplified: IDataObject = { id: attributes.cve_id ?? null };
+  for (const field of fields) {
+    simplified[field] = attributes[field] !== undefined ? attributes[field] : null;
+  }
+  return simplified;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
