@@ -65,7 +65,7 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 
 		const result = simplify
 			? utils.simplifyIocAttributes(response, SIMPLIFIED_FIELDS, { includeId: false })
-			: response;
+			: utils.unwrapJsonApiData(response);
 
 		return this.helpers.constructExecutionMetaData(this.helpers.returnJsonArray(result), {
 			itemData: { item: i },

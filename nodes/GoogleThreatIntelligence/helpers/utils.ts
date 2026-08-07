@@ -149,6 +149,19 @@ export function validateDomain(domain: string): string {
 }
 
 /**
+ * Converts an n8n dateTime parameter value into a strict RFC3339 timestamp. n8n's dateTime
+ * picker returns local-time strings with no timezone designator (e.g. "2026-08-04T00:00:00"),
+ * which several GTI endpoints reject as invalid RFC3339 - this always yields a UTC "Z" suffix.
+ */
+export function toRfc3339(value: string): string {
+  const date = new Date(value);
+  if (isNaN(date.getTime())) {
+    throw new Error(`Invalid timestamp: "${value}". Expected a valid date/time.`);
+  }
+  return date.toISOString();
+}
+
+/**
  * Converts an n8n dateTime parameter value (ISO 8601 string) into the GTI hourly threat list
  * timestamp format: YYYYMMDDHH, in UTC. Minutes/seconds are truncated - the API only resolves
  * to the hour.
@@ -352,6 +365,33 @@ function resolveAttributeField(attributes: IDataObject, field: string): IDataObj
 }
 
 /**
+ * Flattens an already-unwrapped JSON:API object's `attributes` up to its own top level, so a raw
+ * (non-Simplify) node output has attribute fields (e.g. `last_analysis_stats`, `reputation`)
+ * directly on the object instead of nested under `attributes`. `id`/`type`/`links`/`relationships`
+ * etc. win on name collision, since attributes is spread first.
+ */
+export function flattenAttributes(obj: IDataObject): IDataObject {
+  const attributes = obj.attributes as IDataObject | undefined;
+  if (!attributes) return obj;
+  const { attributes: _drop, ...rest } = obj;
+  return { ...attributes, ...rest };
+}
+
+/**
+ * Unwraps a VT-style JSON:API response (`{ data: { id, type, links, attributes: {...} }, meta?:
+ * {...} }`) down to a single flat object, so a raw (non-Simplify) node output has `id`/`type`/
+ * `links`/attribute fields all at the top level instead of nested under redundant `data`/
+ * `attributes` keys. A sibling top-level `meta` (e.g. url_info/file_info on analysis responses)
+ * is merged in alongside them rather than dropped.
+ */
+export function unwrapJsonApiData(response: IDataObject): IDataObject {
+  const data = response.data as IDataObject | undefined;
+  if (!data) return flattenAttributes(response);
+  const unwrapped = response.meta !== undefined ? { ...data, meta: response.meta } : data;
+  return flattenAttributes(unwrapped);
+}
+
+/**
  * Extracts `id` (unless `includeId` is false) plus the requested `attributes` fields from a
  * VT-style JSON:API IOC report (`{ data: { id, type, attributes: {...} } }`) for the "Simplify"
  * node option on IP/Domain/URL/File reports. Pair with an `attributes=<fields>` query param on
@@ -456,8 +496,11 @@ const THREAT_LIST_SIMPLIFIED_FIELDS = [
 ];
 
 export function simplifyThreatListIoc(ioc: IDataObject): IDataObject {
-  const attributes = (ioc.attributes as IDataObject) ?? {};
-  const simplified: IDataObject = { id: ioc.id ?? null, type: ioc.type ?? null };
+  // Each item is JSON:API-wrapped one level deeper than a plain IOC report - the real
+  // id/type/attributes live under `data`, not on the item itself.
+  const data = (ioc.data as IDataObject) ?? ioc;
+  const attributes = (data.attributes as IDataObject) ?? {};
+  const simplified: IDataObject = { id: data.id ?? null, type: data.type ?? null };
   for (const field of THREAT_LIST_SIMPLIFIED_FIELDS) {
     simplified[field] = resolveAttributeField(attributes, field);
   }

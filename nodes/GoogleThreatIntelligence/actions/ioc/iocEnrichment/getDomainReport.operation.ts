@@ -61,7 +61,9 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 		Resource.IocEnrichment,
 	)) as IDataObject;
 
-	const result = simplify ? utils.simplifyIocAttributes(response, SIMPLIFIED_FIELDS) : response;
+	const result = simplify
+		? utils.simplifyIocAttributes(response, SIMPLIFIED_FIELDS)
+		: utils.unwrapJsonApiData(response);
 
 	return this.helpers.constructExecutionMetaData(this.helpers.returnJsonArray(result), {
 		itemData: { item: i },

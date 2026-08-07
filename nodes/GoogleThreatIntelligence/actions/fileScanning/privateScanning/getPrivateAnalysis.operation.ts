@@ -86,11 +86,12 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 		const scanOptions: IScanOptions = { waitForCompletion: true, pollInterval, timeout };
 		const finalAnalysis = await utils.pollAnalysis(this, cleanAnalysisId, true, scanOptions, i);
 
-		const wrapped: IDataObject = {
-			data: finalAnalysis,
-			...(finalAnalysis.meta ? { meta: finalAnalysis.meta } : {}),
-		};
-		const result = simplify ? utils.simplifyAnalysis(wrapped, SIMPLIFIED_FIELDS) : wrapped;
+		const result = simplify
+			? utils.simplifyAnalysis(
+					{ data: finalAnalysis, ...(finalAnalysis.meta ? { meta: finalAnalysis.meta } : {}) },
+					SIMPLIFIED_FIELDS,
+				)
+			: (finalAnalysis as unknown as IDataObject);
 
 		return this.helpers.constructExecutionMetaData(this.helpers.returnJsonArray(result), {
 			itemData: { item: i },
@@ -108,7 +109,7 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 		Resource.PrivateScanning,
 	)) as IDataObject;
 
-	const result = simplify ? utils.simplifyAnalysis(response, SIMPLIFIED_FIELDS) : response;
+	const result = simplify ? utils.simplifyAnalysis(response, SIMPLIFIED_FIELDS) : utils.unwrapJsonApiData(response);
 
 	return this.helpers.constructExecutionMetaData(this.helpers.returnJsonArray(result), {
 		itemData: { item: i },

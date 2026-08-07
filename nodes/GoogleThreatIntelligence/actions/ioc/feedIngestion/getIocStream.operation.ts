@@ -121,7 +121,11 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 		)) as { data?: unknown[]; meta?: { cursor?: string } };
 
 		const items = (response.data ?? []) as IDataObject[];
-		allItems.push(...(simplify ? items.map((it) => utils.simplifyIocStreamItem(it)) : items));
+		allItems.push(
+			...(simplify
+				? items.map((it) => utils.simplifyIocStreamItem(it))
+				: items.map((it) => utils.flattenAttributes(it))),
+		);
 
 		if (!response.meta?.cursor || (limit !== undefined && allItems.length >= limit)) {
 			break;

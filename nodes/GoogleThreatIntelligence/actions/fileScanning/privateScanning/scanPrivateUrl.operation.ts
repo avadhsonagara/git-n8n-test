@@ -112,9 +112,10 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 	)) as { data: { id: string } };
 
 	if (!simplify) {
-		return this.helpers.constructExecutionMetaData(this.helpers.returnJsonArray(submission as any), {
-			itemData: { item: i },
-		});
+		return this.helpers.constructExecutionMetaData(
+			this.helpers.returnJsonArray(utils.unwrapJsonApiData(submission as any)),
+			{ itemData: { item: i } },
+		);
 	}
 
 	const pollInterval = this.getNodeParameter('pollInterval', i, 15) as number;

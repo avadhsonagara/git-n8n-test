@@ -116,7 +116,9 @@ export async function executeThreatList(
 		});
 	}
 
-	const items = simplify ? response.iocs.map((ioc) => utils.simplifyThreatListIoc(ioc)) : response.iocs;
+	const items = simplify
+		? response.iocs.map((ioc) => utils.simplifyThreatListIoc(ioc))
+		: response.iocs.map((ioc) => utils.unwrapJsonApiData(ioc));
 
 	return context.helpers.constructExecutionMetaData(context.helpers.returnJsonArray(items), {
 		itemData: { item: i },

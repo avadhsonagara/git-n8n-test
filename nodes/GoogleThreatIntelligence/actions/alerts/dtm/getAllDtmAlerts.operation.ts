@@ -212,8 +212,8 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 	// separately-named query parameter (confirmed against gtidocs.virustotal.com/reference/get-alerts).
 	const qs: Record<string, string | number | boolean> = { size };
 	if (additionalFields.search?.trim()) qs.search = additionalFields.search.trim();
-	if (additionalFields.since) qs.since = additionalFields.since;
-	if (additionalFields.until) qs.until = additionalFields.until;
+	if (additionalFields.since) qs.since = utils.toRfc3339(additionalFields.since);
+	if (additionalFields.until) qs.until = utils.toRfc3339(additionalFields.until);
 	if (additionalFields.mscoreGte) qs.mscore_gte = additionalFields.mscoreGte;
 	if (sortOptions.sort) qs.sort = sortOptions.sort;
 	if (sortOptions.order) qs.order = sortOptions.order;
