@@ -1,10 +1,22 @@
-import type { IExecuteFunctions, INodeExecutionData, INodeProperties } from 'n8n-workflow';
+import type { IDataObject, IExecuteFunctions, INodeExecutionData, INodeProperties } from 'n8n-workflow';
 import { NodeOperationError, updateDisplayOptions } from 'n8n-workflow';
 
-import { uploadFile } from '../../../transport';
+import { apiRequest, uploadFile } from '../../../transport';
 import { utils } from '../../../helpers';
-import { IPrivateScanUploadOptions } from '../../../interfaces';
+import { IPrivateScanUploadOptions, IScanOptions, Resource } from '../../../interfaces';
 import * as local from './commonDescription';
+
+const SIMPLIFIED_FIELDS = [
+	'size',
+	'meaningful_name',
+	'magika',
+	'names',
+	'threat_severity',
+	'tags',
+	'gti_assessment',
+	'exiftool',
+	'magic',
+];
 
 const properties: INodeProperties[] = [
 	{
@@ -14,6 +26,32 @@ const properties: INodeProperties[] = [
 		required: true,
 		default: 'data',
 		description: 'Name of the binary property containing the file to upload',
+	},
+	{
+		displayName: 'Simplify',
+		name: 'simplify',
+		type: 'boolean',
+		default: false,
+		description:
+			'Whether to wait for the private analysis to complete and return a simplified version of the resulting file report, instead of just the submission acknowledgment',
+	},
+	{
+		displayName: 'Poll Interval (Seconds)',
+		name: 'pollInterval',
+		type: 'number',
+		default: 15,
+		description: 'How many seconds to wait between polling attempts while waiting for the analysis to complete',
+		typeOptions: { minValue: 5, maxValue: 300 },
+		displayOptions: { show: { simplify: [true] } },
+	},
+	{
+		displayName: 'Timeout (Seconds)',
+		name: 'timeout',
+		type: 'number',
+		default: 300,
+		description: 'Maximum total time (in seconds) to wait for the analysis to complete',
+		typeOptions: { minValue: 30, maxValue: 3600 },
+		displayOptions: { show: { simplify: [true] } },
 	},
 	{
 		displayName: 'Additional Fields',
@@ -94,6 +132,7 @@ export const description = updateDisplayOptions(displayOptions, properties);
 export async function execute(this: IExecuteFunctions, i: number): Promise<INodeExecutionData[]> {
 	const additionalFields = this.getNodeParameter('additionalFields', i, {}) as IPrivateScanUploadOptions;
 	const binaryPropertyName = this.getNodeParameter('binaryPropertyName', i) as string;
+	const simplify = this.getNodeParameter('simplify', i, false) as boolean;
 	const { buffer, fileName } = await utils.readBinaryData(this, i, binaryPropertyName);
 	if (!buffer || buffer.length === 0) {
 		throw new NodeOperationError(this.getNode(), 'Binary data is empty or missing.', { itemIndex: i });
@@ -112,9 +151,38 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 		locale: additionalFields.locale,
 	};
 
-	const response = await uploadFile.call(this, buffer, fileName, true, i, uploadOptions);
+	const submission = (await uploadFile.call(this, buffer, fileName, true, i, uploadOptions)) as {
+		data: { id: string };
+	};
 
-	return this.helpers.constructExecutionMetaData(this.helpers.returnJsonArray(response as any), {
+	if (!simplify) {
+		return this.helpers.constructExecutionMetaData(
+			this.helpers.returnJsonArray(utils.unwrapJsonApiData(submission as any)),
+			{ itemData: { item: i } },
+		);
+	}
+
+	const pollInterval = this.getNodeParameter('pollInterval', i, 15) as number;
+	const timeout = this.getNodeParameter('timeout', i, 300) as number;
+	const scanOptions: IScanOptions = { waitForCompletion: true, pollInterval, timeout };
+	const analysis = await utils.pollAnalysis(this, submission.data.id, true, scanOptions, i);
+
+	// The submission ID is opaque (not a valid /private/files/{hash} lookup key) - the completed
+	// analysis' meta carries the real SHA-256 to fetch the file report by.
+	const sha256 = analysis.meta?.file_info?.sha256 as string;
+	const report = (await apiRequest.call(
+		this,
+		{
+			method: 'GET',
+			endpoint: `/private/files/${sha256}`,
+			qs: { attributes: SIMPLIFIED_FIELDS.join(',') },
+		},
+		Resource.PrivateScanning,
+	)) as IDataObject;
+
+	const result = utils.simplifyIocAttributes(report, SIMPLIFIED_FIELDS);
+
+	return this.helpers.constructExecutionMetaData(this.helpers.returnJsonArray(result), {
 		itemData: { item: i },
 	});
 }

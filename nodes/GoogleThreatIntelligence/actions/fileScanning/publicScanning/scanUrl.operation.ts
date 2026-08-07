@@ -2,6 +2,7 @@ import type { IExecuteFunctions, INodeExecutionData, INodeProperties } from 'n8n
 import { updateDisplayOptions } from 'n8n-workflow';
 
 import { apiRequest } from '../../../transport';
+import { utils } from '../../../helpers';
 import { Resource } from '../../../interfaces';
 
 const properties: INodeProperties[] = [
@@ -33,8 +34,9 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 		{ method: 'POST', endpoint: '/urls', body: { url }, formUrlEncoded: true },
 		Resource.PublicScanning,
 	);
+	const result = utils.unwrapJsonApiData(response as any);
 
-	return this.helpers.constructExecutionMetaData(this.helpers.returnJsonArray(response as any), {
+	return this.helpers.constructExecutionMetaData(this.helpers.returnJsonArray(result), {
 		itemData: { item: i },
 	});
 }

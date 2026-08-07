@@ -51,8 +51,9 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 	}
 
 	const response = await uploadFile.call(this, buffer, fileName, false, i, additionalFields.password?.trim());
+	const result = utils.unwrapJsonApiData(response as any);
 
-	return this.helpers.constructExecutionMetaData(this.helpers.returnJsonArray(response as any), {
+	return this.helpers.constructExecutionMetaData(this.helpers.returnJsonArray(result), {
 		itemData: { item: i },
 	});
 }

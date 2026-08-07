@@ -1,7 +1,17 @@
 import type { IDataObject, IExecuteFunctions, INodeExecutionData, INodeProperties } from 'n8n-workflow';
 
 import { apiRequest } from '../../../transport';
+import { utils } from '../../../helpers';
 import { Resource } from '../../../interfaces';
+
+export const rThreatListSimplify: INodeProperties = {
+	displayName: 'Simplify',
+	name: 'simplify',
+	type: 'boolean',
+	default: false,
+	description:
+		'Whether to return a simplified version of the response instead of the raw data. Only applies when Format is JSON (the default) - ignored for CSV/MISP/STIX/STIX Sentinel formats, which return raw, unstructured export data.',
+};
 
 export const rThreatListId: INodeProperties = {
 	displayName: 'Threat List ID',
@@ -92,6 +102,7 @@ export async function executeThreatList(
 	i: number,
 	endpoint: string,
 	additionalFields: ThreatListAdditionalFields,
+	simplify: boolean,
 ): Promise<INodeExecutionData[]> {
 	const qs = buildThreatListQs(additionalFields);
 
@@ -105,7 +116,11 @@ export async function executeThreatList(
 		});
 	}
 
-	return context.helpers.constructExecutionMetaData(context.helpers.returnJsonArray(response.iocs), {
+	const items = simplify
+		? response.iocs.map((ioc) => utils.simplifyThreatListIoc(ioc))
+		: response.iocs.map((ioc) => utils.unwrapJsonApiData(ioc));
+
+	return context.helpers.constructExecutionMetaData(context.helpers.returnJsonArray(items), {
 		itemData: { item: i },
 	});
 }
