@@ -34,3 +34,8 @@ export const rAsmProjectId: INodeProperties = {
 		},
 	],
 };
+
+export const rAsmProjectIdListOnly: INodeProperties = {
+	...rAsmProjectId,
+	modes: [rAsmProjectId.modes![0]],
+};

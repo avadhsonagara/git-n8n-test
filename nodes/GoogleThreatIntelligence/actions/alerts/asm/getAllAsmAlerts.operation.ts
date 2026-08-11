@@ -20,7 +20,7 @@ const properties: INodeProperties[] = [
 		description:
 			'Search keywords (e.g. collection:name, name:string, entity_type:Domain, severity:5, status_new:open)',
 	},
-	local.rAsmProjectId,
+	local.rAsmProjectIdListOnly,
 	{
 		displayName: 'Return All',
 		name: 'returnAll',
