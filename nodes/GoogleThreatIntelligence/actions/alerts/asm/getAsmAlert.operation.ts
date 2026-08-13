@@ -8,7 +8,7 @@ import * as local from './commonDescription';
 
 const properties: INodeProperties[] = [
 	local.rIssueId,
-	local.rAsmProjectId,
+	local.rAsmProjectIdListOnly,
 	{
 		displayName: 'Simplify',
 		name: 'simplify',
