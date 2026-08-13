@@ -8,7 +8,6 @@ import * as local from './commonDescription';
 
 const properties: INodeProperties[] = [
 	local.rIssueId,
-	local.rAsmProjectIdListOnly,
 	{
 		displayName: 'Simplify',
 		name: 'simplify',
@@ -38,7 +37,8 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 		Resource.ASM,
 	)) as { result?: IDataObject };
 
-	const result = simplify ? utils.simplifyAsmAlert((response.result ?? response) as IDataObject) : response;
+	const alert = (response.result ?? response) as IDataObject;
+	const result = simplify ? utils.simplifyAsmAlert(alert) : alert;
 
 	return this.helpers.constructExecutionMetaData(this.helpers.returnJsonArray(result), {
 		itemData: { item: i },
