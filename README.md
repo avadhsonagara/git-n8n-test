@@ -6,7 +6,7 @@
 
 This is an n8n community node. It lets you use **Google Threat Intelligence** in your n8n workflows.
 
-Google Threat Intelligence (GTI) is Google's threat intelligence platform, combining VirusTotal's crowdsourced detection network, Mandiant's frontline incident response intelligence, and Google Cloud's global security telemetry into a single source for IOC enrichment, public/private malware sandboxing, vulnerability intelligence, real-time IOC feeds and threat lists, Attack Surface Management (ASM), Digital Threat Monitoring (DTM), and RS Alert/finding lifecycle management.
+Google Threat Intelligence (GTI) is Google's threat intelligence platform, combining a global crowdsourced detection network, Mandiant's frontline incident response intelligence, and Google Cloud's global security telemetry into a single source for IOC enrichment, public/private malware sandboxing, vulnerability intelligence, real-time IOC feeds and threat lists, Attack Surface Management (ASM), Digital Threat Monitoring (DTM), and RS Alert/finding lifecycle management.
 
 [n8n](https://n8n.io/) is a [fair-code licensed](https://docs.n8n.io/reference/license/) workflow automation platform.
 
@@ -53,7 +53,7 @@ USER node
 
 ## Operations
 
-8 resources, 29 operations:
+8 resources, 30 operations:
 
 | Resource | Operation | Description |
 |---|---|---|
@@ -92,9 +92,9 @@ Operations marked *Enterprise* require premium API access. RS Alert operations a
 
 ## Credentials
 
-You need a VirusTotal / Google Threat Intelligence account to use this node.
+You need a Google Threat Intelligence account to use this node.
 
-- **API Key** (`apiKey`, required) — sent as the `x-apikey` header for standard endpoints, or exchanged for a cached OAuth 2.0 bearer token for RS Alert's Enterprise endpoints. Get it from [VirusTotal API Key Settings](https://www.virustotal.com/gui/my-apikey).
+- **API Key** (`apiKey`, required) — sent as the `x-apikey` header for standard endpoints, or exchanged for a cached OAuth 2.0 bearer token for RS Alert's Enterprise endpoints. Get it from [Google Threat Intelligence API Key Settings](https://www.virustotal.com/gui/my-apikey).
 - **Project ID** (`projectId`, optional) — your organization's Google Cloud Project ID, required only for **RS Alert** operations. Find it in the URL when accessing GTI Alerts (`project=projects/your-project-ID`), or from your onboarding materials. (ASM's alert/issue operations have their own separate, optional Project ID field on the node itself — not this credential field.)
 
 ASM, DTM, Private Scanning, Feed Ingestion, and RS Alert operations require an Enterprise-tier API key; a standard/public key only works with IOC Enrichment, Public Scanning, and Vulnerability operations. See [docs/credentials.md](docs/credentials.md) for the full setup walkthrough.
@@ -111,7 +111,7 @@ No known version incompatibilities.
 
 ## Usage
 
-- **Dual authentication** — a single `x-apikey` header for standard VirusTotal endpoints, with automatic OAuth 2.0 token exchange (cached in memory) for RS Alert's Enterprise endpoints.
+- **Dual authentication** — a single `x-apikey` header for standard GTI endpoints, with automatic OAuth 2.0 token exchange (cached in memory) for RS Alert's Enterprise endpoints.
 - **Pagination** — ASM, DTM, RS Alert, and vulnerability listing expose a **Return All** toggle to auto-paginate, or manual page-size/cursor fields for single-page control.
 - **Public & Private Scanning** — password-protected ZIP uploads, sandbox interaction rules, storage regions, and large file uploads (files up to 650 MB; anything over 32 MB is automatically routed through a presigned upload URL instead of a direct multipart upload).
 - **Automated polling** — **Get Analysis** / **Get a Private URL/File Analysis** support built-in polling (`Wait for Completion`) with configurable retry interval and timeout until the scan reaches a terminal status.
@@ -121,7 +121,7 @@ No known version incompatibilities.
 
 - [n8n community nodes documentation](https://docs.n8n.io/integrations/#community-nodes)
 - [Google Threat Intelligence API documentation](https://gtidocs.virustotal.com/reference/api-overview)
-- [VirusTotal API key settings](https://www.virustotal.com/gui/my-apikey)
+- [Google Threat Intelligence API key settings](https://www.virustotal.com/gui/my-apikey)
 
 ---
 
@@ -164,7 +164,7 @@ Each resource folder exports a `{Resource}.resource.ts` that assembles the opera
 ## Testing & Linting
 
 ```bash
-npm test        # Jest — 35 unit tests (helpers, transport retry policy, validation)
+npm test        # Jest — 43 unit tests (helpers, transport retry policy, validation)
 npm run lint    # ESLint against n8n-nodes-base rules
 npm run build   # TypeScript compile to dist/
 ```
