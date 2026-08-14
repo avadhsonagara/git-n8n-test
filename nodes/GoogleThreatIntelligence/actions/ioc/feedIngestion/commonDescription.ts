@@ -82,7 +82,7 @@ export const threatListAdditionalFieldOptions: INodeProperties[] = [
 		default: '',
 		placeholder: 'e.g. gti_score:50+ positives:2+ has:malware_families',
 		description:
-			'Search modifiers for extra filtering (e.g. gti_score:50+, positives:2+, has:malware_families, has:campaigns)',
+			'Search modifiers for extra filtering, space- or "and"-separated (e.g. gti_score:50+, positives:2+, has:malware_families, has:campaigns, has:reports, has:threat_actors)',
 	},
 ];
 

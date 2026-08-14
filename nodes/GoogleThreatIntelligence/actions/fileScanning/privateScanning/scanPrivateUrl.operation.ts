@@ -67,7 +67,7 @@ const properties: INodeProperties[] = [
 			},
 			local.rRetentionPeriodDays,
 			local.rStorageRegion,
-			local.rInteractionSandbox,
+			local.rInteractionSandboxUrl,
 			local.rInteractionTimeout,
 		],
 	},
@@ -121,20 +121,20 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 	const pollInterval = this.getNodeParameter('pollInterval', i, 15) as number;
 	const timeout = this.getNodeParameter('timeout', i, 300) as number;
 	const scanOptions: IScanOptions = { waitForCompletion: true, pollInterval, timeout };
-	const analysis = await utils.pollAnalysis(this, submission.data.id, true, scanOptions, i);
+	await utils.pollAnalysis(this, submission.data.id, true, scanOptions, i);
 
-	// The submission ID is opaque (not a valid /private/urls/{id} lookup key) - the completed
-	// analysis' meta carries the real URL report ID to fetch the report by.
-	const urlId = analysis.meta?.url_info?.id as string;
+	const id = utils.encodeUrlForVt(url);
 	const report = (await apiRequest.call(
 		this,
 		{
 			method: 'GET',
-			endpoint: `/private/urls/${urlId}`,
+			endpoint: `/private/urls/${id}`,
 			qs: { attributes: SIMPLIFIED_FIELDS.join(',') },
 		},
 		Resource.PrivateScanning,
-	)) as IDataObject;
+	).catch((error: unknown) => {
+		throw utils.humanizeUrlIdInError(error, id, url);
+	})) as IDataObject;
 
 	const result = utils.simplifyIocAttributes(report, SIMPLIFIED_FIELDS, { includeId: false });
 

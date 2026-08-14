@@ -58,6 +58,18 @@ export const rInteractionSandbox: INodeProperties = {
 	description: 'Select the sandbox desired for interactive use',
 };
 
+// POST /private/urls only documents `cape_win` as a valid interaction_sandbox value (unlike
+// POST /private/files, which accepts cape_win or cape_linux) - use this instead of
+// rInteractionSandbox for the URL scan operation so the UI can't offer an unsupported value.
+export const rInteractionSandboxUrl: INodeProperties = {
+	displayName: 'Interaction Sandbox',
+	name: 'interactionSandbox',
+	type: 'options',
+	default: 'cape_win',
+	options: [{ name: 'CAPE Windows', value: 'cape_win' }],
+	description: 'Select the sandbox desired for interactive use (only CAPE Windows is supported for URL scans)',
+};
+
 export const rInteractionTimeout: INodeProperties = {
 	displayName: 'Interaction Timeout (Seconds)',
 	name: 'interactionTimeout',

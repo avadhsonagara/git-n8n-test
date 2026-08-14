@@ -9,21 +9,18 @@ import * as local from './commonDescription';
 // The API's own per-request page-size ceiling - not a user-facing cap.
 const ASM_PAGE_SIZE_MAX = 100;
 
-// Same 12 status enums as Update ASM Alert Status - the `status` search field filters on the
-// same detailed state, while `status_new` (below) is the coarser open/closed split.
-const STATUS_OPTIONS = [
-	{ name: 'Closed', value: 'closed' },
-	{ name: 'Closed (Benign)', value: 'closed_benign' },
-	{ name: 'Closed (Duplicate)', value: 'closed_duplicate' },
-	{ name: 'Closed (False Positive)', value: 'closed_false_positive' },
-	{ name: 'Closed (No Reproduce)', value: 'closed_no_repro' },
-	{ name: 'Closed (Out of Scope)', value: 'closed_out_of_scope' },
-	{ name: 'Closed (Resolved)', value: 'closed_resolved' },
-	{ name: 'Closed (Risk Accepted)', value: 'closed_risk_accepted' },
-	{ name: 'Closed (Tracked Externally)', value: 'closed_tracked_externally' },
-	{ name: 'Open (In Progress)', value: 'open_in_progress' },
-	{ name: 'Open (New)', value: 'open_new' },
+const STATUS_DETAILED_OPTIONS = [
 	{ name: 'Open (Triaged)', value: 'open_triaged' },
+	{ name: 'Open (In Progress)', value: 'open_in_progress' },
+	{ name: 'Closed (Mitigated)', value: 'closed_mitigated' },
+	{ name: 'Closed (Resolved)', value: 'closed_resolved' },
+	{ name: 'Closed (Duplicate)', value: 'closed_duplicate' },
+	{ name: 'Closed (Out of Scope)', value: 'closed_out_of_scope' },
+	{ name: 'Closed (Benign)', value: 'closed_benign' },
+	{ name: 'Closed (Risk Accepted)', value: 'closed_risk_accepted' },
+	{ name: 'Closed (False Positive)', value: 'closed_false_positive' },
+	{ name: 'Closed (No Reproduce)', value: 'closed_no_reproduce' },
+	{ name: 'Closed (Tracked Externally)', value: 'closed_tracked_externally' },
 ];
 
 const properties: INodeProperties[] = [
@@ -32,13 +29,13 @@ const properties: INodeProperties[] = [
 		displayName: 'Status (New/Open/Closed)',
 		name: 'statusNew',
 		type: 'options',
-		default: 'Open',
+		default: 'open',
 		description:
 			'Coarse open/closed status. Defaults to Open - combined with the Last Seen After default above, this keeps Return All bounded to a small, fast slice instead of the tenant\'s entire alert history.',
 		options: [
 			{ name: '- Any -', value: '' },
-			{ name: 'Open', value: 'Open' },
-			{ name: 'Closed', value: 'Closed' },
+			{ name: 'Open', value: 'open' },
+			{ name: 'Closed', value: 'closed' },
 		],
 	},
 	{
@@ -75,23 +72,13 @@ const properties: INodeProperties[] = [
 		type: 'collection',
 		placeholder: 'Add Field',
 		default: {},
-		// Per gtidocs.virustotal.com/docs/asm-search-syntax - fields scoped to what's relevant
-		// for Issue search specifically (the entity/technology-only fields like http_*,
-		// port_tcp/udp, cpe, product, vendor are excluded since they don't apply to this
-		// endpoint).
+		// This is the field list for Issue search specifically (NOT the same field set as
+		// Entity/Technology search, which is a separate, broader list covering http_*, port_tcp/udp,
+		// cpe, product, vendor, etc. - none of which apply here).
 		options: [
 			{ displayName: 'Collection', name: 'collection', type: 'string', default: '', description: 'Filter by a designated ASM collection name' },
-			{
-				displayName: 'Confidence',
-				name: 'confidence',
-				type: 'options',
-				default: '',
-				options: [
-					{ name: 'Confirmed', value: 'Confirmed' },
-					{ name: 'Potential', value: 'Potential' },
-				],
-				description: 'Issue confidence level',
-			},
+			{ displayName: 'UID', name: 'uid', type: 'string', default: '', placeholder: 'e.g. 12345' },
+			{ displayName: 'Entity UID', name: 'entityUid', type: 'string', default: '', placeholder: 'e.g. 12345' },
 			{ displayName: 'Entity Type', name: 'entityType', type: 'string', default: '', placeholder: 'e.g. Domain' },
 			{ displayName: 'Entity Name', name: 'entityName', type: 'string', default: '' },
 			{
@@ -124,9 +111,9 @@ const properties: INodeProperties[] = [
 				type: 'options',
 				default: '',
 				options: [
-					{ name: 'True', value: 'True' },
-					{ name: 'False', value: 'False' },
-					{ name: 'Both', value: 'Both' },
+					{ name: '- Any -', value: '' },
+					{ name: 'True', value: 'true' },
+					{ name: 'False', value: 'false' },
 				],
 			},
 			{
@@ -138,44 +125,29 @@ const properties: INodeProperties[] = [
 				description: 'Exact severity level to match (1=Critical ... 5=Informational, per docs). Leave at 0 for no filter.',
 			},
 			{
-				displayName: 'Severity Greater Than',
-				name: 'severityGt',
+				displayName: 'Severity Greater or Equal',
+				name: 'severityGte',
 				type: 'number',
 				default: 0,
 				typeOptions: { minValue: 1, maxValue: 5 },
 			},
 			{
-				displayName: 'Severity Less Than',
-				name: 'severityLt',
+				displayName: 'Severity Less or Equal',
+				name: 'severityLte',
 				type: 'number',
 				default: 0,
 				typeOptions: { minValue: 1, maxValue: 5 },
 			},
 			{
-				displayName: 'Status',
-				name: 'status',
+				displayName: 'Status (Detailed)',
+				name: 'statusDetailed',
 				type: 'multiOptions',
 				default: [],
 				description: 'Detailed issue status - separate from Status (New/Open/Closed) above',
-				options: STATUS_OPTIONS,
+				options: STATUS_DETAILED_OPTIONS,
 			},
 			{ displayName: 'Name', name: 'name', type: 'string', default: '' },
 			{ displayName: 'Tag', name: 'tag', type: 'string', default: '' },
-			{
-				displayName: 'Hidden',
-				name: 'hidden',
-				type: 'options',
-				default: '',
-				options: [
-					{ name: '- Any -', value: '' },
-					{ name: 'True', value: 'True' },
-					{ name: 'False', value: 'False' },
-					{ name: 'Both', value: 'Both' },
-				],
-			},
-			{ displayName: 'Issue Count Greater Than', name: 'issueCountGt', type: 'number', default: 0 },
-			{ displayName: 'Issue Count Less Than', name: 'issueCountLt', type: 'number', default: 0 },
-			{ displayName: 'Label', name: 'label', type: 'string', default: '' },
 		],
 	},
 ];
@@ -191,23 +163,20 @@ export const description = updateDisplayOptions(displayOptions, properties);
 
 interface AsmSearchAdditionalFields {
 	collection?: string;
-	confidence?: string;
+	uid?: string;
+	entityUid?: string;
 	entityType?: string;
 	entityName?: string;
 	firstSeenAfter?: string;
 	scoped?: string;
 	severity?: number;
-	severityGt?: number;
-	severityLt?: number;
-	status?: string[];
+	severityGte?: number;
+	severityLte?: number;
+	statusDetailed?: string[];
 	lastSeenAfter?: string;
 	lastSeenBefore?: string;
 	name?: string;
 	tag?: string;
-	hidden?: string;
-	issueCountGt?: number;
-	issueCountLt?: number;
-	label?: string;
 }
 
 interface AsmSearchTopLevelFields {
@@ -222,12 +191,13 @@ function defaultLastSeenAfter(): string {
 
 // Builds the ASM search-syntax string (e.g. "collection:x severity:5 status_new:open") from the
 // discrete Additional Fields, instead of requiring the user to hand-write it. Multiple selected
-// Status values are OR'd together, parenthesized so they combine as a single AND'd term with the
-// rest of the fields - e.g. "(status:open_new OR status:open_triaged) severity_gt:2".
+// Status Detailed values are OR'd together, parenthesized so they combine as a single AND'd term
+// with the rest of the fields - e.g. "(status_detailed:open_triaged OR status_detailed:closed_mitigated) severity_gte:2".
 function buildAsmSearchString(fields: AsmSearchAdditionalFields, topLevel: AsmSearchTopLevelFields): string {
 	const terms: string[] = [];
 	if (fields.collection?.trim()) terms.push(`collection:${fields.collection.trim()}`);
-	if (fields.confidence) terms.push(`confidence:${fields.confidence}`);
+	if (fields.uid?.trim()) terms.push(`uid:${fields.uid.trim()}`);
+	if (fields.entityUid?.trim()) terms.push(`entity_uid:${fields.entityUid.trim()}`);
 	if (fields.entityType?.trim()) terms.push(`entity_type:${fields.entityType.trim()}`);
 	if (fields.entityName?.trim()) terms.push(`entity_name:${fields.entityName.trim()}`);
 	if (fields.firstSeenAfter?.trim()) terms.push(`first_seen_after:${fields.firstSeenAfter.trim()}`);
@@ -239,22 +209,18 @@ function buildAsmSearchString(fields: AsmSearchAdditionalFields, topLevel: AsmSe
 	if (fields.lastSeenBefore?.trim()) terms.push(`last_seen_before:${fields.lastSeenBefore.trim()}`);
 	if (fields.scoped) terms.push(`scoped:${fields.scoped}`);
 	if (fields.severity) terms.push(`severity:${fields.severity}`);
-	if (fields.severityGt) terms.push(`severity_gt:${fields.severityGt}`);
-	if (fields.severityLt) terms.push(`severity_lt:${fields.severityLt}`);
-	if (fields.status?.length) {
+	if (fields.severityGte) terms.push(`severity_gte:${fields.severityGte}`);
+	if (fields.severityLte) terms.push(`severity_lte:${fields.severityLte}`);
+	if (fields.statusDetailed?.length) {
 		terms.push(
-			fields.status.length === 1
-				? `status:${fields.status[0]}`
-				: `(${fields.status.map((s) => `status:${s}`).join(' OR ')})`,
+			fields.statusDetailed.length === 1
+				? `status_detailed:${fields.statusDetailed[0]}`
+				: `(${fields.statusDetailed.map((s) => `status_detailed:${s}`).join(' OR ')})`,
 		);
 	}
 	if (topLevel.statusNew) terms.push(`status_new:${topLevel.statusNew}`);
 	if (fields.name?.trim()) terms.push(`name:${fields.name.trim()}`);
 	if (fields.tag?.trim()) terms.push(`tag:${fields.tag.trim()}`);
-	if (fields.hidden) terms.push(`hidden:${fields.hidden}`);
-	if (fields.issueCountGt) terms.push(`issue_count_gt:${fields.issueCountGt}`);
-	if (fields.issueCountLt) terms.push(`issue_count_lt:${fields.issueCountLt}`);
-	if (fields.label?.trim()) terms.push(`label:${fields.label.trim()}`);
 	return terms.join(' ');
 }
 
@@ -265,7 +231,7 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 	const extraHeaders = await utils.getAsmExtraHeaders(this, i);
 
 	const topLevel: AsmSearchTopLevelFields = {
-		statusNew: this.getNodeParameter('statusNew', i, 'Open') as string,
+		statusNew: this.getNodeParameter('statusNew', i, 'open') as string,
 	};
 	const additionalFields = this.getNodeParameter('additionalFields', i, {}) as AsmSearchAdditionalFields;
 	const rawSearch = buildAsmSearchString(additionalFields, topLevel);
