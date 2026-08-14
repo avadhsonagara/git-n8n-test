@@ -15,6 +15,7 @@ const properties: INodeProperties[] = [
 		description: 'Hourly timestamp for the threat list (UTC). Minutes/seconds are ignored - only the hour is used.',
 	},
 	local.rThreatListSimplify,
+	local.rThreatListLimit,
 	{
 		displayName: 'Additional Fields',
 		name: 'additionalFields',
@@ -39,7 +40,15 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 	const rawTimestamp = (this.getNodeParameter('timestamp', i) as string).trim();
 	const timestamp = utils.formatHourlyTimestamp(rawTimestamp);
 	const simplify = this.getNodeParameter('simplify', i, false) as boolean;
+	const threatListLimit = this.getNodeParameter('threatListLimit', i, 4000) as number;
 	const additionalFields = this.getNodeParameter('additionalFields', i, {});
 
-	return local.executeThreatList(this, i, `/threat_lists/${threatListId}/${timestamp}`, additionalFields as any, simplify);
+	return local.executeThreatList(
+		this,
+		i,
+		`/threat_lists/${threatListId}/${timestamp}`,
+		additionalFields as any,
+		threatListLimit,
+		simplify,
+	);
 }

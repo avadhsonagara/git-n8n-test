@@ -13,7 +13,7 @@ const properties: INodeProperties[] = [
 		name: 'documentId',
 		type: 'string',
 		required: true,
-		default: 'default',
+		default: '',
 		placeholder: 'e.g. doc-12345',
 		description: 'The document ID attached to the alert',
 	},

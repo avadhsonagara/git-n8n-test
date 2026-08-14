@@ -30,7 +30,6 @@ const properties: INodeProperties[] = [
 			{ name: 'Open (Triaged)', value: 'open_triaged' },
 		],
 	},
-	local.rAsmProjectIdListOnly,
 ];
 
 const displayOptions = {

@@ -23,12 +23,13 @@ const properties: INodeProperties[] = [
 	},
 	local.rLimit,
 	{
-		displayName: 'Additional Fields',
-		name: 'additionalFields',
-		type: 'collection',
-		placeholder: 'Add Field',
-		default: {},
-		options: [local.rFilter],
+		displayName: 'Filter',
+		name: 'filter',
+		type: 'string',
+		default: 'state = "NEW"',
+		placeholder: 'e.g. state = "NEW" OR state = "TRIAGED"',
+		description:
+			'Filter expression (e.g. state = "NEW", audit.create_time >= "2026-04-03T00:00:00Z"). Defaults to NEW alerts only - an unfiltered fetch across every state is a much larger, slower query. Clear this field to fetch all states.',
 	},
 	{
 		displayName: 'Sort',
@@ -62,16 +63,14 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 	const projectId = await utils.getProjectId(this, i);
 	const returnAll = this.getNodeParameter('returnAll', i, false) as boolean;
 	const simplify = this.getNodeParameter('simplify', i, false) as boolean;
-	const additionalFields = this.getNodeParameter('additionalFields', i, {}) as {
-		filter?: string;
-	};
+	const filter = this.getNodeParameter('filter', i, 'state = "NEW"') as string;
 	const sortOptions = this.getNodeParameter('sortOptions', i, {}) as { orderBy?: string };
 	// undefined (Return All) means "no cap" - every other case is a real target item count that
 	// may take more than one page to reach.
 	const limit = returnAll ? undefined : (this.getNodeParameter('limit', i, local.RS_PAGE_SIZE_MAX) as number);
 
 	const qs: IDataObject = {};
-	if (additionalFields.filter?.trim()) qs.filter = additionalFields.filter.trim();
+	if (filter.trim()) qs.filter = filter.trim();
 	if (sortOptions.orderBy?.trim()) qs.orderBy = sortOptions.orderBy.trim();
 
 	const allItems: IDataObject[] = [];

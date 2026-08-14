@@ -38,6 +38,15 @@ export const rThreatListId: INodeProperties = {
 	],
 };
 
+export const rThreatListLimit: INodeProperties = {
+	displayName: 'Threat List Limit',
+	name: 'threatListLimit',
+	type: 'number',
+	default: 4000,
+	typeOptions: { minValue: 1, maxValue: 4000 },
+	description: 'Maximum number of IoCs to retrieve (max 4000)',
+};
+
 export const threatListAdditionalFieldOptions: INodeProperties[] = [
 	{
 		displayName: 'Format',
@@ -56,18 +65,15 @@ export const threatListAdditionalFieldOptions: INodeProperties[] = [
 	{
 		displayName: 'IoC Type Filter',
 		name: 'iocType',
-		type: 'string',
-		default: '',
-		placeholder: 'e.g. file or file,url,domain,ip_address',
-		description: 'Filter IoCs by type (file, URL, domain, ip_address or comma-separated list)',
-	},
-	{
-		displayName: 'Threat List Limit',
-		name: 'threatListLimit',
-		type: 'number',
-		default: 2000,
-		typeOptions: { minValue: 1, maxValue: 4000 },
-		description: 'Maximum number of IoCs to retrieve (max 4000)',
+		type: 'multiOptions',
+		default: [],
+		description: 'Filter IoCs by type',
+		options: [
+			{ name: 'File', value: 'file' },
+			{ name: 'URL', value: 'url' },
+			{ name: 'Domain', value: 'domain' },
+			{ name: 'IP Address', value: 'ip_address' },
+		],
 	},
 	{
 		displayName: 'Threat List Query Filter',
@@ -82,16 +88,18 @@ export const threatListAdditionalFieldOptions: INodeProperties[] = [
 
 interface ThreatListAdditionalFields {
 	format?: string;
-	iocType?: string;
-	threatListLimit?: number;
+	iocType?: string[];
 	queryFilter?: string;
 }
 
-function buildThreatListQs(additionalFields: ThreatListAdditionalFields): Record<string, string | number> {
+function buildThreatListQs(
+	additionalFields: ThreatListAdditionalFields,
+	threatListLimit: number,
+): Record<string, string | number> {
 	const qs: Record<string, string | number> = {};
 	if (additionalFields.format && additionalFields.format !== 'json') qs.format = additionalFields.format;
-	if (additionalFields.iocType?.trim()) qs.type = additionalFields.iocType.trim();
-	if (additionalFields.threatListLimit) qs.limit = additionalFields.threatListLimit;
+	if (additionalFields.iocType?.length) qs.type = additionalFields.iocType.join(',');
+	if (threatListLimit) qs.limit = threatListLimit;
 	if (additionalFields.queryFilter?.trim()) qs.query = additionalFields.queryFilter.trim();
 	return qs;
 }
@@ -102,9 +110,10 @@ export async function executeThreatList(
 	i: number,
 	endpoint: string,
 	additionalFields: ThreatListAdditionalFields,
+	threatListLimit: number,
 	simplify: boolean,
 ): Promise<INodeExecutionData[]> {
-	const qs = buildThreatListQs(additionalFields);
+	const qs = buildThreatListQs(additionalFields, threatListLimit);
 
 	const response = (await apiRequest.call(context, { method: 'GET', endpoint, qs }, Resource.FeedIngestion)) as
 		| string

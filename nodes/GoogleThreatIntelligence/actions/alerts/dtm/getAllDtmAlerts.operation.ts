@@ -38,30 +38,30 @@ const properties: INodeProperties[] = [
 		},
 	},
 	{
+		displayName: 'Status',
+		name: 'status',
+		type: 'multiOptions',
+		default: ['new'],
+		description: 'Filter by alert status. Defaults to New - an unfiltered fetch across every status is a much larger, slower query.',
+		options: [
+			{ name: 'New', value: 'new' },
+			{ name: 'Read', value: 'read' },
+			{ name: 'Escalated', value: 'escalated' },
+			{ name: 'In Progress', value: 'in_progress' },
+			{ name: 'Closed', value: 'closed' },
+			{ name: 'No Action Required', value: 'no_action_required' },
+			{ name: 'Duplicate', value: 'duplicate' },
+			{ name: 'Not Relevant', value: 'not_relevant' },
+			{ name: 'Tracked External', value: 'tracked_external' },
+		],
+	},
+	{
 		displayName: 'Additional Fields',
 		name: 'additionalFields',
 		type: 'collection',
 		placeholder: 'Add Field',
 		default: {},
 		options: [
-			{
-				displayName: 'Status',
-				name: 'status',
-				type: 'multiOptions',
-				default: [],
-				description: 'Filter by alert status',
-				options: [
-					{ name: 'New', value: 'new' },
-					{ name: 'Read', value: 'read' },
-					{ name: 'Escalated', value: 'escalated' },
-					{ name: 'In Progress', value: 'in_progress' },
-					{ name: 'Closed', value: 'closed' },
-					{ name: 'No Action Required', value: 'no_action_required' },
-					{ name: 'Duplicate', value: 'duplicate' },
-					{ name: 'Not Relevant', value: 'not_relevant' },
-					{ name: 'Tracked External', value: 'tracked_external' },
-				],
-			},
 			{
 				displayName: 'Severity',
 				name: 'severity',
@@ -185,8 +185,8 @@ export const description = updateDisplayOptions(displayOptions, properties);
 export async function execute(this: IExecuteFunctions, i: number): Promise<INodeExecutionData[]> {
 	const returnAll = this.getNodeParameter('returnAll', i, false) as boolean;
 	const simplify = this.getNodeParameter('simplify', i, false) as boolean;
+	const status = this.getNodeParameter('status', i, ['new']) as string[];
 	const additionalFields = this.getNodeParameter('additionalFields', i, {}) as {
-		status?: string[];
 		severity?: string[];
 		alertType?: string[];
 		monitorId?: string;
@@ -225,7 +225,7 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 	const monitorIds = additionalFields.monitorId?.split(',').map((v) => v.trim()).filter(Boolean) ?? [];
 	const tags = additionalFields.tags?.split(',').map((v) => v.trim()).filter(Boolean) ?? [];
 	const repeatedParams = [
-		...(additionalFields.status ?? []).map((v) => `status=${encodeURIComponent(v)}`),
+		...status.map((v) => `status=${encodeURIComponent(v)}`),
 		...(additionalFields.severity ?? []).map((v) => `severity=${encodeURIComponent(v)}`),
 		...(additionalFields.alertType ?? []).map((v) => `alert_type=${encodeURIComponent(v)}`),
 		...monitorIds.map((v) => `monitor_id=${encodeURIComponent(v)}`),
