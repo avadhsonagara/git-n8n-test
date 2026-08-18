@@ -42,13 +42,24 @@ export async function getProjectId(
   return projectId.trim();
 }
 
-/** Builds the PROJECT-ID header for ASM requests from the "asmProjectId" resourceLocator parameter. */
 export async function getAsmExtraHeaders(
   context: IExecuteFunctions,
   itemIndex: number,
 ): Promise<Record<string, string>> {
-  const raw = context.getNodeParameter('asmProjectId', itemIndex, { value: '' }) as { value: string };
-  const projectId = raw.value.trim();
+  let projectId = '';
+  try {
+    const raw = context.getNodeParameter('asmProjectId', itemIndex, '') as
+      | string
+      | { value?: string; mode?: string }
+      | undefined;
+    if (typeof raw === 'string') {
+      projectId = raw.trim();
+    } else if (raw && typeof raw === 'object' && typeof raw.value === 'string') {
+      projectId = raw.value.trim();
+    }
+  } catch {
+    // Parameter might not exist on the operation
+  }
 
   return projectId ? { 'PROJECT-ID': projectId } : {};
 }
