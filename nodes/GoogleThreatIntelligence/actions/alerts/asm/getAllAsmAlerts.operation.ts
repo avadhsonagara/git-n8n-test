@@ -9,21 +9,51 @@ import * as local from './commonDescription';
 // The API's own per-request page-size ceiling - not a user-facing cap.
 const ASM_PAGE_SIZE_MAX = 100;
 
-// Same 12 status enums as Update ASM Alert Status - the `status` search field filters on the
-// same detailed state, while `status_new` (below) is the coarser open/closed split.
-const STATUS_OPTIONS = [
-	{ name: 'Closed', value: 'closed' },
-	{ name: 'Closed (Benign)', value: 'closed_benign' },
-	{ name: 'Closed (Duplicate)', value: 'closed_duplicate' },
-	{ name: 'Closed (False Positive)', value: 'closed_false_positive' },
-	{ name: 'Closed (No Reproduce)', value: 'closed_no_repro' },
-	{ name: 'Closed (Out of Scope)', value: 'closed_out_of_scope' },
-	{ name: 'Closed (Resolved)', value: 'closed_resolved' },
-	{ name: 'Closed (Risk Accepted)', value: 'closed_risk_accepted' },
-	{ name: 'Closed (Tracked Externally)', value: 'closed_tracked_externally' },
-	{ name: 'Open (In Progress)', value: 'open_in_progress' },
-	{ name: 'Open (New)', value: 'open_new' },
+// Valid status_detailed enum values per OpenAPI specification
+const STATUS_DETAILED_OPTIONS = [
 	{ name: 'Open (Triaged)', value: 'open_triaged' },
+	{ name: 'Open (In Progress)', value: 'open_in_progress' },
+	{ name: 'Closed (Mitigated)', value: 'closed_mitigated' },
+	{ name: 'Closed (Resolved)', value: 'closed_resolved' },
+	{ name: 'Closed (Duplicate)', value: 'closed_duplicate' },
+	{ name: 'Closed (Out of Scope)', value: 'closed_out_of_scope' },
+	{ name: 'Closed (Benign)', value: 'closed_benign' },
+	{ name: 'Closed (Risk Accepted)', value: 'closed_risk_accepted' },
+	{ name: 'Closed (False Positive)', value: 'closed_false_positive' },
+	{ name: 'Closed (No Reproduce)', value: 'closed_no_reproduce' },
+	{ name: 'Closed (Tracked Externally)', value: 'closed_tracked_externally' },
+];
+
+// Valid entity_type enum values per OpenAPI specification
+const ENTITY_TYPE_OPTIONS = [
+	{ name: '- Any -', value: '' },
+	{ name: 'API Endpoint', value: 'ApiEndpoint' },
+	{ name: 'App Endpoint', value: 'AppEndpoint' },
+	{ name: 'Autonomous System', value: 'AutonomousSystem' },
+	{ name: 'AWS EC2 Instance', value: 'AwsEC2Instance' },
+	{ name: 'AWS RDS DB Instance', value: 'AwsRdsDbInstance' },
+	{ name: 'AWS S3 Bucket', value: 'AwsS3Bucket' },
+	{ name: 'Azure Storage Account', value: 'AzureStorageAccount' },
+	{ name: 'Azure Virtual Machine', value: 'AzureVirtualMachine' },
+	{ name: 'DNS Record', value: 'DnsRecord' },
+	{ name: 'Domain', value: 'Domain' },
+	{ name: 'Email Address', value: 'EmailAddress' },
+	{ name: 'GCP API Gateway', value: 'GcpApiGateway' },
+	{ name: 'GCP App Engine Application', value: 'GcpAppEngineApplication' },
+	{ name: 'GCP Cloud Function', value: 'GcpCloudFunction' },
+	{ name: 'GCP Cloud SQL Instance', value: 'GcpCloudSQLInstance' },
+	{ name: 'GCP Compute Engine Instance', value: 'GcpComputeEngineInstance' },
+	{ name: 'GCP Storage Bucket', value: 'GcpStorageBucket' },
+	{ name: 'GitHub Account', value: 'GithubAccount' },
+	{ name: 'GitHub Repository', value: 'GithubRepository' },
+	{ name: 'IP Address', value: 'IpAddress' },
+	{ name: 'Nameserver', value: 'Nameserver' },
+	{ name: 'NetBlock', value: 'NetBlock' },
+	{ name: 'Network Service', value: 'NetworkService' },
+	{ name: 'SSL Certificate', value: 'SslCertificate' },
+	{ name: 'Unique Keyword', value: 'UniqueKeyword' },
+	{ name: 'Unique Token', value: 'UniqueToken' },
+	{ name: 'URI', value: 'Uri' },
 ];
 
 const properties: INodeProperties[] = [
@@ -74,32 +104,11 @@ const properties: INodeProperties[] = [
 		type: 'collection',
 		placeholder: 'Add Field',
 		default: {},
-		// Per gtidocs.virustotal.com/docs/asm-search-syntax - fields scoped to what's relevant
-		// for Issue search specifically (the entity/technology-only fields like http_*,
-		// port_tcp/udp, cpe, product, vendor are excluded since they don't apply to this
-		// endpoint).
 		options: [
-			{ displayName: 'Collection', name: 'collection', type: 'string', default: '', description: 'Filter by a designated ASM collection name' },
-			{
-				displayName: 'Confidence',
-				name: 'confidence',
-				type: 'options',
-				default: '',
-				options: [
-					{ name: 'Confirmed', value: 'Confirmed' },
-					{ name: 'Potential', value: 'Potential' },
-				],
-				description: 'Issue confidence level',
-			},
-			{ displayName: 'Entity Type', name: 'entityType', type: 'string', default: '', placeholder: 'e.g. Domain' },
-			{ displayName: 'Entity Name', name: 'entityName', type: 'string', default: '' },
-			{
-				displayName: 'First Seen After',
-				name: 'firstSeenAfter',
-				type: 'string',
-				default: '',
-				placeholder: 'YYYY-MM-DD',
-			},
+			{ displayName: 'Collection', name: 'collection', type: 'string', default: '', description: 'Filter by a designated ASM collection name (e.g. collection:name_123k221)' },
+			{ displayName: 'Name', name: 'name', type: 'string', default: '', description: 'Filter by exact or partial issue name' },
+			{ displayName: 'Issue UID', name: 'uid', type: 'string', default: '', description: 'Filter by exact issue UID' },
+			{ displayName: 'Tag', name: 'tag', type: 'string', default: '', description: 'Filter by tag name' },
 			{
 				displayName: 'Last Seen After',
 				name: 'lastSeenAfter',
@@ -107,7 +116,7 @@ const properties: INodeProperties[] = [
 				default: '',
 				placeholder: 'YYYY-MM-DD',
 				description:
-					'Only return alerts last seen on or after this date. Defaults to 90 days ago when left blank (and Last Seen Before is also blank) - an unfiltered fetch across an ASM tenant\'s entire alert history is a much larger, slower query, especially with Return All.',
+					'Only return alerts last seen on or after this date/value (e.g. YYYY-MM-DD, last_scan_count_1, last_refresh, configured_scan_count). Defaults to 90 days ago when left blank (and Last Seen Before is also blank).',
 			},
 			{
 				displayName: 'Last Seen Before',
@@ -115,8 +124,26 @@ const properties: INodeProperties[] = [
 				type: 'string',
 				default: '',
 				placeholder: 'YYYY-MM-DD',
-				description: 'Only return alerts last seen on or before this date. Leaving this blank suppresses the Last Seen After default above, so both stay unbounded together.',
+				description: 'Only return alerts last seen on or before this date/value (e.g. YYYY-MM-DD, last_scan_count_1, last_refresh, configured_scan_count). Leaving this blank suppresses the Last Seen After default above, so both stay unbounded together.',
 			},
+			{
+				displayName: 'First Seen After',
+				name: 'firstSeenAfter',
+				type: 'string',
+				default: '',
+				placeholder: 'YYYY-MM-DD',
+				description: 'Filter by first seen date/value (e.g. YYYY-MM-DD, last_scan_count_1, last_refresh, configured_scan_count)',
+			},
+			{ displayName: 'Entity UID', name: 'entityUid', type: 'string', default: '', description: 'Filter by exact entity UID' },
+			{
+				displayName: 'Entity Type',
+				name: 'entityType',
+				type: 'options',
+				default: '',
+				options: ENTITY_TYPE_OPTIONS,
+				description: 'Filter by monitored entity type',
+			},
+			{ displayName: 'Entity Name', name: 'entityName', type: 'string', default: '', description: 'Filter by entity name/hostname/URI' },
 			{
 				displayName: 'Scoped',
 				name: 'scoped',
@@ -126,6 +153,7 @@ const properties: INodeProperties[] = [
 					{ name: 'True', value: 'true' },
 					{ name: 'False', value: 'false' },
 				],
+				description: 'Whether the entity is in scope',
 			},
 			{
 				displayName: 'Severity',
@@ -133,45 +161,32 @@ const properties: INodeProperties[] = [
 				type: 'number',
 				default: 0,
 				typeOptions: { minValue: 1, maxValue: 5 },
-				description: 'Exact severity level to match (1=Critical ... 5=Informational, per docs). Leave at 0 for no filter.',
+				description: 'Exact severity level to match (1=Critical ... 5=Informational). Leave at 0 for no filter.',
 			},
 			{
-				displayName: 'Severity Greater Than',
-				name: 'severityGt',
+				displayName: 'Severity Greater or Equal',
+				name: 'severityGte',
 				type: 'number',
 				default: 0,
 				typeOptions: { minValue: 1, maxValue: 5 },
+				description: 'Filter by severity greater than or equal to this value (1-5)',
 			},
 			{
-				displayName: 'Severity Less Than',
-				name: 'severityLt',
+				displayName: 'Severity Less or Equal',
+				name: 'severityLte',
 				type: 'number',
 				default: 0,
 				typeOptions: { minValue: 1, maxValue: 5 },
+				description: 'Filter by severity less than or equal to this value (1-5)',
 			},
 			{
-				displayName: 'Status',
-				name: 'status',
+				displayName: 'Status (Detailed)',
+				name: 'statusDetailed',
 				type: 'multiOptions',
 				default: [],
 				description: 'Detailed issue status - separate from Status (Open/Closed) above',
-				options: STATUS_OPTIONS,
+				options: STATUS_DETAILED_OPTIONS,
 			},
-			{ displayName: 'Name', name: 'name', type: 'string', default: '' },
-			{ displayName: 'Tag', name: 'tag', type: 'string', default: '' },
-			{
-				displayName: 'Hidden',
-				name: 'hidden',
-				type: 'options',
-				default: 'false',
-				options: [
-					{ name: 'True', value: 'true' },
-					{ name: 'False', value: 'false' },
-				],
-			},
-			{ displayName: 'Issue Count Greater Than', name: 'issueCountGt', type: 'number', default: 0 },
-			{ displayName: 'Issue Count Less Than', name: 'issueCountLt', type: 'number', default: 0 },
-			{ displayName: 'Label', name: 'label', type: 'string', default: '' },
 		],
 	},
 ];
@@ -187,23 +202,20 @@ export const description = updateDisplayOptions(displayOptions, properties);
 
 interface AsmSearchAdditionalFields {
 	collection?: string;
-	confidence?: string;
-	entityType?: string;
-	entityName?: string;
-	firstSeenAfter?: string;
-	scoped?: string;
-	severity?: number;
-	severityGt?: number;
-	severityLt?: number;
-	status?: string[];
+	name?: string;
+	uid?: string;
+	tag?: string;
 	lastSeenAfter?: string;
 	lastSeenBefore?: string;
-	name?: string;
-	tag?: string;
-	hidden?: string;
-	issueCountGt?: number;
-	issueCountLt?: number;
-	label?: string;
+	firstSeenAfter?: string;
+	entityUid?: string;
+	entityType?: string;
+	entityName?: string;
+	scoped?: string;
+	severity?: number;
+	severityGte?: number;
+	severityLte?: number;
+	statusDetailed?: string[];
 }
 
 interface AsmSearchTopLevelFields {
@@ -216,47 +228,39 @@ function defaultLastSeenAfter(): string {
 	return date.toISOString().slice(0, 10);
 }
 
-// Builds the ASM search-syntax string (e.g. "collection:x severity:5 status_new:open") from the
-// discrete Additional Fields, instead of requiring the user to hand-write it. Multiple selected
-// Status values are OR'd together, parenthesized so they combine as a single AND'd term with the
-// rest of the fields - e.g. "(status:open_new OR status:open_triaged) severity_gt:2".
+// Builds the ASM search-syntax string per OpenAPI spec (e.g. "collection:x severity:5 status_new:open")
 function buildAsmSearchString(fields: AsmSearchAdditionalFields, topLevel: AsmSearchTopLevelFields): string {
 	const terms: string[] = [];
 	if (fields.collection?.trim()) terms.push(`collection:${fields.collection.trim()}`);
-	if (fields.confidence?.trim()) terms.push(`confidence:${fields.confidence.trim().toLowerCase()}`);
-	if (fields.entityType?.trim()) terms.push(`entity_type:${fields.entityType.trim()}`);
-	if (fields.entityName?.trim()) terms.push(`entity_name:${fields.entityName.trim()}`);
-	if (fields.firstSeenAfter?.trim()) terms.push(`first_seen_after:${fields.firstSeenAfter.trim()}`);
+	if (fields.name?.trim()) terms.push(`name:${fields.name.trim()}`);
+	if (fields.uid?.trim()) terms.push(`uid:${fields.uid.trim()}`);
+	if (fields.tag?.trim()) terms.push(`tag:${fields.tag.trim()}`);
 	if (fields.lastSeenAfter?.trim()) {
 		terms.push(`last_seen_after:${fields.lastSeenAfter.trim()}`);
 	} else if (!fields.lastSeenBefore?.trim()) {
 		terms.push(`last_seen_after:${defaultLastSeenAfter()}`);
 	}
 	if (fields.lastSeenBefore?.trim()) terms.push(`last_seen_before:${fields.lastSeenBefore.trim()}`);
+	if (fields.firstSeenAfter?.trim()) terms.push(`first_seen_after:${fields.firstSeenAfter.trim()}`);
+	if (fields.entityUid?.trim()) terms.push(`entity_uid:${fields.entityUid.trim()}`);
+	if (fields.entityType?.trim()) terms.push(`entity_type:${fields.entityType.trim()}`);
+	if (fields.entityName?.trim()) terms.push(`entity_name:${fields.entityName.trim()}`);
 	if (fields.scoped && fields.scoped !== 'Both' && fields.scoped.trim()) {
 		terms.push(`scoped:${fields.scoped.trim().toLowerCase()}`);
 	}
 	if (fields.severity) terms.push(`severity:${fields.severity}`);
-	if (fields.severityGt) terms.push(`severity_gt:${fields.severityGt}`);
-	if (fields.severityLt) terms.push(`severity_lt:${fields.severityLt}`);
-	if (fields.status?.length) {
+	if (fields.severityGte) terms.push(`severity_gte:${fields.severityGte}`);
+	if (fields.severityLte) terms.push(`severity_lte:${fields.severityLte}`);
+	if (fields.statusDetailed?.length) {
 		terms.push(
-			fields.status.length === 1
-				? `status:${fields.status[0]}`
-				: `(${fields.status.map((s) => `status:${s}`).join(' OR ')})`,
+			fields.statusDetailed.length === 1
+				? `status_detailed:${fields.statusDetailed[0]}`
+				: `(${fields.statusDetailed.map((s) => `status_detailed:${s}`).join(' OR ')})`,
 		);
 	}
 	if (topLevel.statusNew && topLevel.statusNew.trim()) {
 		terms.push(`status_new:${topLevel.statusNew.trim().toLowerCase()}`);
 	}
-	if (fields.name?.trim()) terms.push(`name:${fields.name.trim()}`);
-	if (fields.tag?.trim()) terms.push(`tag:${fields.tag.trim()}`);
-	if (fields.hidden && fields.hidden !== 'Both' && fields.hidden.trim()) {
-		terms.push(`hidden:${fields.hidden.trim().toLowerCase()}`);
-	}
-	if (fields.issueCountGt) terms.push(`issue_count_gt:${fields.issueCountGt}`);
-	if (fields.issueCountLt) terms.push(`issue_count_lt:${fields.issueCountLt}`);
-	if (fields.label?.trim()) terms.push(`label:${fields.label.trim()}`);
 	return terms.join(' ');
 }
 
