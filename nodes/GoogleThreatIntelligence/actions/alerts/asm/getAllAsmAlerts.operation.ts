@@ -29,14 +29,13 @@ const STATUS_OPTIONS = [
 const properties: INodeProperties[] = [
 	local.rAsmProjectIdListOnly,
 	{
-		displayName: 'Status (New/Open/Closed)',
+		displayName: 'Status (Open/Closed)',
 		name: 'statusNew',
 		type: 'options',
 		default: 'Open',
 		description:
 			'Coarse open/closed status. Defaults to Open - combined with the Last Seen After default above, this keeps Return All bounded to a small, fast slice instead of the tenant\'s entire alert history.',
 		options: [
-			{ name: '- Any -', value: '' },
 			{ name: 'Open', value: 'Open' },
 			{ name: 'Closed', value: 'Closed' },
 		],
@@ -122,11 +121,10 @@ const properties: INodeProperties[] = [
 				displayName: 'Scoped',
 				name: 'scoped',
 				type: 'options',
-				default: '',
+				default: 'true',
 				options: [
-					{ name: 'True', value: 'True' },
-					{ name: 'False', value: 'False' },
-					{ name: 'Both', value: 'Both' },
+					{ name: 'True', value: 'true' },
+					{ name: 'False', value: 'false' },
 				],
 			},
 			{
@@ -156,7 +154,7 @@ const properties: INodeProperties[] = [
 				name: 'status',
 				type: 'multiOptions',
 				default: [],
-				description: 'Detailed issue status - separate from Status (New/Open/Closed) above',
+				description: 'Detailed issue status - separate from Status (Open/Closed) above',
 				options: STATUS_OPTIONS,
 			},
 			{ displayName: 'Name', name: 'name', type: 'string', default: '' },
@@ -165,12 +163,10 @@ const properties: INodeProperties[] = [
 				displayName: 'Hidden',
 				name: 'hidden',
 				type: 'options',
-				default: '',
+				default: 'false',
 				options: [
-					{ name: '- Any -', value: '' },
-					{ name: 'True', value: 'True' },
-					{ name: 'False', value: 'False' },
-					{ name: 'Both', value: 'Both' },
+					{ name: 'True', value: 'true' },
+					{ name: 'False', value: 'false' },
 				],
 			},
 			{ displayName: 'Issue Count Greater Than', name: 'issueCountGt', type: 'number', default: 0 },
@@ -227,7 +223,7 @@ function defaultLastSeenAfter(): string {
 function buildAsmSearchString(fields: AsmSearchAdditionalFields, topLevel: AsmSearchTopLevelFields): string {
 	const terms: string[] = [];
 	if (fields.collection?.trim()) terms.push(`collection:${fields.collection.trim()}`);
-	if (fields.confidence) terms.push(`confidence:${fields.confidence}`);
+	if (fields.confidence?.trim()) terms.push(`confidence:${fields.confidence.trim().toLowerCase()}`);
 	if (fields.entityType?.trim()) terms.push(`entity_type:${fields.entityType.trim()}`);
 	if (fields.entityName?.trim()) terms.push(`entity_name:${fields.entityName.trim()}`);
 	if (fields.firstSeenAfter?.trim()) terms.push(`first_seen_after:${fields.firstSeenAfter.trim()}`);
@@ -237,7 +233,9 @@ function buildAsmSearchString(fields: AsmSearchAdditionalFields, topLevel: AsmSe
 		terms.push(`last_seen_after:${defaultLastSeenAfter()}`);
 	}
 	if (fields.lastSeenBefore?.trim()) terms.push(`last_seen_before:${fields.lastSeenBefore.trim()}`);
-	if (fields.scoped) terms.push(`scoped:${fields.scoped}`);
+	if (fields.scoped && fields.scoped !== 'Both' && fields.scoped.trim()) {
+		terms.push(`scoped:${fields.scoped.trim().toLowerCase()}`);
+	}
 	if (fields.severity) terms.push(`severity:${fields.severity}`);
 	if (fields.severityGt) terms.push(`severity_gt:${fields.severityGt}`);
 	if (fields.severityLt) terms.push(`severity_lt:${fields.severityLt}`);
@@ -248,10 +246,14 @@ function buildAsmSearchString(fields: AsmSearchAdditionalFields, topLevel: AsmSe
 				: `(${fields.status.map((s) => `status:${s}`).join(' OR ')})`,
 		);
 	}
-	if (topLevel.statusNew) terms.push(`status_new:${topLevel.statusNew}`);
+	if (topLevel.statusNew && topLevel.statusNew.trim()) {
+		terms.push(`status_new:${topLevel.statusNew.trim().toLowerCase()}`);
+	}
 	if (fields.name?.trim()) terms.push(`name:${fields.name.trim()}`);
 	if (fields.tag?.trim()) terms.push(`tag:${fields.tag.trim()}`);
-	if (fields.hidden) terms.push(`hidden:${fields.hidden}`);
+	if (fields.hidden && fields.hidden !== 'Both' && fields.hidden.trim()) {
+		terms.push(`hidden:${fields.hidden.trim().toLowerCase()}`);
+	}
 	if (fields.issueCountGt) terms.push(`issue_count_gt:${fields.issueCountGt}`);
 	if (fields.issueCountLt) terms.push(`issue_count_lt:${fields.issueCountLt}`);
 	if (fields.label?.trim()) terms.push(`label:${fields.label.trim()}`);
