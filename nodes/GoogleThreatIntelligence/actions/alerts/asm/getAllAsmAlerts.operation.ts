@@ -26,7 +26,6 @@ const STATUS_DETAILED_OPTIONS = [
 
 // Valid entity_type enum values per OpenAPI specification
 const ENTITY_TYPE_OPTIONS = [
-	{ name: '- Any -', value: '' },
 	{ name: 'API Endpoint', value: 'ApiEndpoint' },
 	{ name: 'App Endpoint', value: 'AppEndpoint' },
 	{ name: 'Autonomous System', value: 'AutonomousSystem' },
@@ -62,12 +61,12 @@ const properties: INodeProperties[] = [
 		displayName: 'Status (Open/Closed)',
 		name: 'statusNew',
 		type: 'options',
-		default: 'Open',
+		default: 'open',
 		description:
 			'Coarse open/closed status. Defaults to Open - combined with the Last Seen After default above, this keeps Return All bounded to a small, fast slice instead of the tenant\'s entire alert history.',
 		options: [
-			{ name: 'Open', value: 'Open' },
-			{ name: 'Closed', value: 'Closed' },
+			{ name: 'Open', value: 'open' },
+			{ name: 'Closed', value: 'closed' },
 		],
 	},
 	{
@@ -271,7 +270,7 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 	const extraHeaders = await utils.getAsmExtraHeaders(this, i);
 
 	const topLevel: AsmSearchTopLevelFields = {
-		statusNew: this.getNodeParameter('statusNew', i, 'Open') as string,
+		statusNew: this.getNodeParameter('statusNew', i, 'open') as string,
 	};
 	const additionalFields = this.getNodeParameter('additionalFields', i, {}) as AsmSearchAdditionalFields;
 	const rawSearch = buildAsmSearchString(additionalFields, topLevel);
