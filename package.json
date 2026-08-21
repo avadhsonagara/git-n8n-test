@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "n8n Community Node for Google Threat Intelligence (VirusTotal Enterprise) — IOC lookup, file/URL scanning, relationships, behaviour analysis, alerts, ASM, DTM, findings, vulnerabilities and more.",
   "license": "MIT",
-  "homepage": "https://github.com/your-org/n8n-nodes-google-threat-intelligence",
+  "homepage": "https://github.com/avadhsonagara/git-n8n-test",
   "keywords": [
     "n8n-community-node-package",
     "n8n",
@@ -17,15 +17,14 @@
     "cybersecurity"
   ],
   "author": {
-    "name": "Your Name",
-    "email": "your-email@example.com"
+    "name": "avadhsonagara"
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/your-org/n8n-nodes-google-threat-intelligence.git"
+    "url": "https://github.com/avadhsonagara/git-n8n-test.git"
   },
   "bugs": {
-    "url": "https://github.com/your-org/n8n-nodes-google-threat-intelligence/issues"
+    "url": "https://github.com/avadhsonagara/git-n8n-test/issues"
   },
   "main": "index.js",
   "scripts": {
@@ -36,6 +35,7 @@
     "lint": "eslint nodes --ext .ts",
     "lint:fix": "eslint nodes --ext .ts --fix",
     "prepublishOnly": "npm run build",
+    "release": "n8n-node release",
     "test": "jest"
   },
   "n8n": {
