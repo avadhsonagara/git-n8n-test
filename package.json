@@ -3,6 +3,9 @@
   "version": "1.0.1",
   "description": "n8n Community Node for Google Threat Intelligence (VirusTotal Enterprise) — IOC lookup, file/URL scanning, relationships, behaviour analysis, alerts, ASM, DTM, findings, vulnerabilities and more.",
   "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
   "homepage": "https://github.com/avadhsonagara/git-n8n-test",
   "keywords": [
     "n8n-community-node-package",
