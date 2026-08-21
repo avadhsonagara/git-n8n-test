@@ -58,7 +58,7 @@ const properties: INodeProperties[] = [
 				default: '',
 				placeholder: 'e.g. entity_type:file origin:hunting date:2025-11-07T11:00:00-',
 				description:
-					'Filter expression for the IOC stream (e.g. entity_type:file, origin:hunting, source_type:saved_search)',
+					'Space-separated filter expression for the IOC stream (e.g. entity_type:file, origin:hunting, source_type:saved_search, entity_id:<id>, source_id:<id>, notification_tag:<name>, date:<ISO8601>+/-)',
 			},
 			{
 				displayName: 'Order',

@@ -1,5 +1,5 @@
 import type { IDataObject, IExecuteFunctions, INodeExecutionData, INodeProperties } from 'n8n-workflow';
-import { updateDisplayOptions } from 'n8n-workflow';
+import { NodeOperationError, updateDisplayOptions } from 'n8n-workflow';
 
 import { apiRequest } from '../../../transport';
 import { utils } from '../../../helpers';
@@ -11,7 +11,6 @@ import * as local from './commonDescription';
 const SIMPLIFIED_FIELDS = [
 	'size',
 	'meaningful_name',
-	'magika',
 	'names',
 	'threat_severity',
 	'tags',
@@ -28,7 +27,7 @@ const properties: INodeProperties[] = [
 		required: true,
 		default: '',
 		placeholder: 'e.g. 11a77c3d96c06974b53d7f40a577e6813739eb5c811b2a86f59038ea90add772',
-		description: 'MD5 (32 chars), SHA1 (40 chars), or SHA256 (64 chars) hash of the privately scanned file',
+		description: 'SHA256 (64 chars) hash of the privately scanned file. Only SHA-256 is accepted - MD5 and SHA-1 are not supported.',
 	},
 	{
 		displayName: 'Simplify',
@@ -63,6 +62,14 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 
 	const rawHash = (this.getNodeParameter('fileHash', i) as string).trim();
 	const hash = utils.validateHash(rawHash);
+	// Only SHA-256 is accepted here - MD5/SHA-1 are not supported.
+	if (hash.length !== 64) {
+		throw new NodeOperationError(
+			this.getNode(),
+			`Invalid hash: "${rawHash}". The private file report endpoint only accepts SHA-256 (64 hex chars) - MD5 and SHA-1 are not supported.`,
+			{ itemIndex: i },
+		);
+	}
 	const simplify = this.getNodeParameter('simplify', i, false) as boolean;
 
 	const response = (await apiRequest.call(

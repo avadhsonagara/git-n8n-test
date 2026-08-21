@@ -15,13 +15,14 @@ export const rFilter: INodeProperties = {
 	name: 'filter',
 	type: 'string',
 	default: '',
-	placeholder: 'e.g. state = "NEW" OR state = "TRIAGED"',
-	description: 'Filter expression (e.g. state = "NEW", audit.create_time >= "2026-04-03T00:00:00Z")',
+	placeholder: 'e.g. provider = "urlscan" OR severity_analysis.severity_level = "HIGH"',
+	description:
+		'Filter expression (e.g. provider = "urlscan", detail.detail_type = "DATA_LEAK", alert = "projects/my-project/alerts/12345"). Findings do not have a "state" field.',
 };
 
-// The API's own per-request page-size ceiling - not a user-facing cap. Every call requests this
-// many (or fewer, on the final trimmed call), regardless of how high Limit is set.
-export const RS_PAGE_SIZE_MAX = 100;
+// The API's own per-request page-size ceiling. Every call requests up to this many items (or
+// fewer, on the final trimmed call), regardless of how high Limit is set.
+export const RS_PAGE_SIZE_MAX = 1000;
 
 export const rLimit: INodeProperties = {
 	displayName: 'Limit',

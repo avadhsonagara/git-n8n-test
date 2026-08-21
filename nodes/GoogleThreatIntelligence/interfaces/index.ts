@@ -135,7 +135,7 @@ export interface IAnalysisResult {
   id: string;
   type: string;
   attributes: {
-    status: 'queued' | 'inprogress' | 'completed';
+    status: 'queued' | 'in-progress' | 'completed';
     stats?: Record<string, number>;
     results?: any;
     date?: number;

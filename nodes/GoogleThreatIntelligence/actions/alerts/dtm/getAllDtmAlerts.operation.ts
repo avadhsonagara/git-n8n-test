@@ -208,8 +208,6 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 	// final call" pattern used by the other resources' Limit implementations.
 	const size = limit === undefined ? DTM_PAGE_SIZE_MAX : Math.min(DTM_PAGE_SIZE_MAX, limit);
 
-	// The /dtm/alerts endpoint has no generic "filter" param - each of these is a dedicated,
-	// separately-named query parameter (confirmed against gtidocs.virustotal.com/reference/get-alerts).
 	const qs: Record<string, string | number | boolean> = { size };
 	if (additionalFields.search?.trim()) qs.search = additionalFields.search.trim();
 	if (additionalFields.since) qs.since = utils.toRfc3339(additionalFields.since);
