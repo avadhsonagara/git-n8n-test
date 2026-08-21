@@ -384,7 +384,8 @@ function resolveAttributeField(attributes: IDataObject, field: string): IDataObj
 export function flattenAttributes(obj: IDataObject): IDataObject {
   const attributes = obj.attributes as IDataObject | undefined;
   if (!attributes) return obj;
-  const { attributes: _drop, ...rest } = obj;
+  const rest = { ...obj };
+  delete rest.attributes;
   return { ...attributes, ...rest };
 }
 

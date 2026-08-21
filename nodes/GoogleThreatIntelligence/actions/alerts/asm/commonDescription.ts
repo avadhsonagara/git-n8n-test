@@ -10,32 +10,34 @@ export const rIssueId: INodeProperties = {
 	description: 'The ASM alert/issue identifier (UUID or hash ID)',
 };
 
+const asmProjectModes: NonNullable<INodeProperties['modes']> = [
+	{
+		displayName: 'From List',
+		name: 'list',
+		type: 'list',
+		typeOptions: {
+			searchListMethod: 'searchAsmProjects',
+			searchable: false,
+		},
+	},
+	{
+		displayName: 'ID',
+		name: 'id',
+		type: 'string',
+		placeholder: 'e.g. 25547',
+	},
+];
+
 export const rAsmProjectId: INodeProperties = {
 	displayName: 'ASM Project',
 	name: 'asmProjectId',
 	type: 'resourceLocator',
 	default: { mode: 'list', value: '' },
 	description: 'The ASM Project ID sent in the PROJECT-ID header for this operation',
-	modes: [
-		{
-			displayName: 'From List',
-			name: 'list',
-			type: 'list',
-			typeOptions: {
-				searchListMethod: 'searchAsmProjects',
-				searchable: false,
-			},
-		},
-		{
-			displayName: 'ID',
-			name: 'id',
-			type: 'string',
-			placeholder: 'e.g. 25547',
-		},
-	],
+	modes: asmProjectModes,
 };
 
 export const rAsmProjectIdListOnly: INodeProperties = {
 	...rAsmProjectId,
-	modes: [rAsmProjectId.modes![0]],
+	modes: [asmProjectModes[0]],
 };

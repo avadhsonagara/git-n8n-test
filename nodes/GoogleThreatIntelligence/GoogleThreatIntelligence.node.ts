@@ -47,6 +47,27 @@ function extractApiErrorMessage(error: unknown): string {
 }
 
 /**
+ * Checks a Project ID against GCP's project ID rules (6-30 chars, lowercase letter start,
+ * lowercase alphanumeric/hyphens, no trailing hyphen), returning the specific violation so the
+ * credential test can tell the user exactly what to fix instead of a generic "invalid" message.
+ */
+function validateProjectIdFormat(projectId: string): string | null {
+	if (projectId.length < 6 || projectId.length > 30) {
+		return 'must be between 6 and 30 characters';
+	}
+	if (!/^[a-z]/.test(projectId)) {
+		return 'must start with a lowercase letter';
+	}
+	if (projectId.endsWith('-')) {
+		return 'cannot end with a hyphen';
+	}
+	if (!/^[a-z0-9-]+$/.test(projectId)) {
+		return 'can only contain lowercase letters, digits, and hyphens';
+	}
+	return null;
+}
+
+/**
  * Validates the API key by exchanging it for a GTI/RS Alert OAuth token - the actual auth flow RS
  * Alert operations depend on - then, only if a Project ID was entered, reuses that token to call
  * the RS Alert list endpoint for that project, which is the only way to actually confirm the
@@ -81,10 +102,11 @@ export async function testGoogleThreatIntelligenceApi(
 		return { status: 'OK', message: 'API Key is valid.' };
 	}
 
-	if (!/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(projectId)) {
+	const formatError = validateProjectIdFormat(projectId);
+	if (formatError) {
 		return {
 			status: 'Error',
-			message: `API Key is valid, but Project ID "${projectId}" format is invalid.`,
+			message: `API Key is valid, but Project ID "${projectId}" format is invalid: ${formatError}.`,
 		};
 	}
 
