@@ -56,7 +56,7 @@ On this page, you'll find a list of operations the Google Threat Intelligence no
 
 > **Credentials:** you can find authentication information for this node in [Credentials](#credentials).
 
-Most operations support a **Simplify** toggle that trims the raw API response down to the fields most workflows need; turn it off for the full, unmodified response. A handful of operations that don't return a report to trim — status updates, scan submissions, document fetches, and the threat-list snapshots — don't have this toggle.
+Turn it on for a simplified version. Most operations support a Simplify toggle that trims the raw API response down to the fields most workflows need; a handful of operations that don't return a report to trim — status updates, scan submissions, document fetches, and the threat-list snapshots — don't have this toggle.
 
 | Resource | Operation | Description |
 |---|---|---|
@@ -66,13 +66,13 @@ Most operations support a **Simplify** toggle that trims the raw API response do
 | | Get File Report | Retrieve a threat report for a file by hash (MD5, SHA1, SHA256) |
 | **Vulnerability** | Get Vulnerability | Retrieve details for a specific CVE |
 | | List Vulnerabilities | List and filter vulnerabilities by risk rating, CVSS, exploitation state, and more |
-| **ASM** | Get All ASM Alerts | Search Attack Surface Management alerts/issues, with filtering and pagination |
+| **ASM** | Get All ASM Alerts | Search Attack Surface Management alerts/issues, with filtering |
 | | Get ASM Alert | Retrieve a single ASM alert/issue by ID |
 | | Update ASM Alert Status | Set the status of an ASM alert/issue |
 | | Get ASM Projects | List the ASM projects available to the credential |
-| **DTM** | Get All DTM Alerts | List Digital Threat Monitoring alerts, with filtering and pagination |
+| **DTM** | Get All DTM Alerts | List Digital Threat Monitoring alerts, with filtering |
 | | Get DTM Alert | Retrieve a single DTM alert by ID |
-| | Update DTM Alert Status | Set the status of a DTM alert |
+| | Update DTM Alert Status | Update the status of a DTM alert |
 | **Public Scanning** | Scan File | Upload and scan a public file |
 | | Scan URL | Submit a public URL for scanning |
 | | Get a URL/File Analysis | Retrieve a public analysis by ID, with optional polling until complete |
@@ -93,7 +93,7 @@ Most operations support a **Simplify** toggle that trims the raw API response do
 
 ### Templates and examples
 
-See [Usage](#usage) for a worked example of enriching an indicator and branching on the result.
+See [Usage](#usage) for a working example of enriching an indicator and branching on the result.
 
 ## Credentials
 
@@ -111,14 +111,14 @@ Refer to [Google Threat Intelligence's API documentation](https://gtidocs.virust
 
 ### Using API Key
 
-To configure this credential, you'll need a [VirusTotal](https://www.virustotal.com/) account with Google Threat Intelligence access, and:
+To configure this credential, you'll need a [Google Threat Intelligence](https://www.virustotal.com/) account with Google Threat Intelligence access, and:
 
 - **API Key** (required) — your Google Threat Intelligence API key
 - **Project ID** (optional) — your Google Cloud Project ID, only needed for **RS Alert** operations
 
 To get your API key:
 
-1. Sign in to your [VirusTotal](https://www.virustotal.com/) account and open [API Key settings](https://www.virustotal.com/gui/my-apikey).
+1. Sign in to your [Google Threat Intelligence](https://www.virustotal.com/) account and open [API Key settings](https://www.virustotal.com/gui/my-apikey).
 2. Copy your API key.
 3. In n8n, add a **Google Threat Intelligence** node, create a new credential, paste in the API Key (and Project ID if you'll use RS Alert), and save.
 4. Test the credential with an operation such as **Get IP Report** for `8.8.8.8`.
