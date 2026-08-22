@@ -241,7 +241,7 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 				? { method: 'GET', endpoint: '', fullUrl: nextUrl, returnFullResponse: true }
 				: { method: 'GET', endpoint: baseEndpoint, qs, returnFullResponse: true },
 			Resource.DTM,
-		)) as { body: any; headers: Record<string, any> };
+		)) as { body: IDataObject; headers: Record<string, unknown> };
 
 		const body = response.body ?? response;
 		const responseHeaders = response.headers ?? {};

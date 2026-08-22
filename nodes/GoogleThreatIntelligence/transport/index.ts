@@ -244,7 +244,7 @@ export async function apiRequest(
   let lastError: Error | null = null;
 
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-    let fullResp: { body: unknown; headers: Record<string, any>; statusCode: number };
+    let fullResp: { body: unknown; headers: Record<string, unknown>; statusCode: number };
     try {
       fullResp = (await this.helpers.httpRequest(requestOptions)) as typeof fullResp;
     } catch (error: unknown) {

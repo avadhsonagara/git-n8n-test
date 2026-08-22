@@ -1,4 +1,4 @@
-import type { IExecuteFunctions, INodeExecutionData, INodeProperties } from 'n8n-workflow';
+import type { IDataObject, IExecuteFunctions, INodeExecutionData, INodeProperties } from 'n8n-workflow';
 import { updateDisplayOptions } from 'n8n-workflow';
 
 import { apiRequest } from '../../../transport';
@@ -44,7 +44,7 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 		Resource.RsAlert,
 	)) as { data: unknown };
 
-	return this.helpers.constructExecutionMetaData(this.helpers.returnJsonArray(response as any), {
+	return this.helpers.constructExecutionMetaData(this.helpers.returnJsonArray(response as unknown as IDataObject), {
 		itemData: { item: i },
 	});
 }

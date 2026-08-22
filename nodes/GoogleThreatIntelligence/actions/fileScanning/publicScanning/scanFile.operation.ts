@@ -1,4 +1,4 @@
-import type { IExecuteFunctions, INodeExecutionData, INodeProperties } from 'n8n-workflow';
+import type { IDataObject, IExecuteFunctions, INodeExecutionData, INodeProperties } from 'n8n-workflow';
 import { NodeOperationError, updateDisplayOptions } from 'n8n-workflow';
 
 import { uploadFile } from '../../../transport';
@@ -51,7 +51,7 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 	}
 
 	const response = await uploadFile.call(this, buffer, fileName, false, i, additionalFields.password?.trim());
-	const result = utils.unwrapJsonApiData(response as any);
+	const result = utils.unwrapJsonApiData(response as unknown as IDataObject);
 
 	return this.helpers.constructExecutionMetaData(this.helpers.returnJsonArray(result), {
 		itemData: { item: i },

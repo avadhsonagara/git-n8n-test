@@ -1,6 +1,6 @@
 {
   "name": "n8n-nodes-test-avadh",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "n8n Community Node for Google Threat Intelligence (VirusTotal Enterprise) — IOC lookup, file/URL scanning, relationships, behaviour analysis, alerts, ASM, DTM, findings, vulnerabilities and more.",
   "license": "MIT",
   "publishConfig": {
@@ -35,8 +35,8 @@
     "build:win": "tsc && xcopy /Y nodes\\GoogleThreatIntelligence\\gti.svg dist\\nodes\\GoogleThreatIntelligence\\ & xcopy /Y nodes\\GoogleThreatIntelligence\\GoogleThreatIntelligence.node.json dist\\nodes\\GoogleThreatIntelligence\\",
     "dev": "tsc --watch",
     "format": "prettier --write \"**/*.ts\"",
-    "lint": "eslint nodes --ext .ts",
-    "lint:fix": "eslint nodes --ext .ts --fix",
+    "lint": "eslint nodes credentials --ext .ts",
+    "lint:fix": "eslint nodes credentials --ext .ts --fix",
     "prepublishOnly": "npm run build",
     "release": "n8n-node release",
     "test": "jest"

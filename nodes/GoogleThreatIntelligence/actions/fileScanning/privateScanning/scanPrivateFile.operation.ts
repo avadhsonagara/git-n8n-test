@@ -157,7 +157,7 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 
 	if (!simplify) {
 		return this.helpers.constructExecutionMetaData(
-			this.helpers.returnJsonArray(utils.unwrapJsonApiData(submission as any)),
+			this.helpers.returnJsonArray(utils.unwrapJsonApiData(submission as unknown as IDataObject)),
 			{ itemData: { item: i } },
 		);
 	}

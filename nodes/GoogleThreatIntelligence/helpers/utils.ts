@@ -217,12 +217,12 @@ export async function pollAnalysis(
     const response = (await apiRequest.call(context, {
       method: 'GET',
       endpoint,
-    }, resource)) as { data: IAnalysisResult; meta?: unknown };
+    }, resource)) as { data: IAnalysisResult; meta?: IAnalysisResult['meta'] };
 
     const analysis = response.data;
 
     if (analysis.attributes.status === 'completed') {
-      return response.meta ? ({ ...analysis, meta: response.meta } as any) : analysis;
+      return response.meta ? { ...analysis, meta: response.meta } : analysis;
     }
 
     // Check timeout
@@ -271,9 +271,9 @@ export async function readBinaryData(
 export function flattenGtiObjects(
   data: unknown,
   meta?: unknown,
-): Array<any> {
-  if (typeof data === 'object' && data !== null && 'data' in (data as any)) {
-    const obj = data as any;
+): IDataObject[] {
+  if (typeof data === 'object' && data !== null && 'data' in data) {
+    const obj = data as { data: unknown; meta?: unknown };
     return flattenGtiObjects(obj.data, meta ?? obj.meta);
   }
   if (!Array.isArray(data)) {
@@ -286,11 +286,11 @@ export function flattenGtiObjects(
  * Flattens a single GTI object `{ id, type, attributes, ... }` into a flat dict.
  * Preserves `meta` (such as `file_info` in analysis responses) and all other top-level fields.
  */
-export function flattenSingleObject(item: unknown, meta?: unknown): any {
+export function flattenSingleObject(item: unknown, meta?: unknown): IDataObject {
   if (typeof item !== 'object' || item === null) {
-    return { value: item, ...(meta !== undefined ? { meta } : {}) };
+    return { value: item as string | number | boolean, ...(meta !== undefined ? { meta: meta as IDataObject } : {}) } as IDataObject;
   }
-  const obj = item as any;
+  const obj = item as IDataObject;
 
   // Handle full response object wrapper { data: { ... }, meta: { ... } }
   if (
@@ -306,7 +306,7 @@ export function flattenSingleObject(item: unknown, meta?: unknown): any {
     return {
       ...responseRest,
       ...flattenedData,
-    };
+    } as IDataObject;
   }
 
   const { id, type, attributes, meta: itemMeta, ...rest } = obj;
@@ -315,10 +315,10 @@ export function flattenSingleObject(item: unknown, meta?: unknown): any {
   return {
     ...(id !== undefined ? { id } : {}),
     ...(type !== undefined ? { type } : {}),
-    ...(typeof attributes === 'object' && attributes !== null ? (attributes as any) : {}),
+    ...(typeof attributes === 'object' && attributes !== null ? (attributes as IDataObject) : {}),
     ...rest,
-    ...(finalMeta !== undefined ? { meta: finalMeta } : {}),
-  };
+    ...(finalMeta !== undefined ? { meta: finalMeta as IDataObject } : {}),
+  } as IDataObject;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

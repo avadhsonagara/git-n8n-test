@@ -1,4 +1,4 @@
-import type { IExecuteFunctions, INodeExecutionData, INodeProperties } from 'n8n-workflow';
+import type { IDataObject, IExecuteFunctions, INodeExecutionData, INodeProperties } from 'n8n-workflow';
 import { updateDisplayOptions } from 'n8n-workflow';
 
 import * as local from './commonDescription';
@@ -36,7 +36,7 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 		this,
 		i,
 		`/threat_lists/${threatListId}/latest`,
-		additionalFields as any,
+		additionalFields as IDataObject,
 		threatListLimit,
 		simplify,
 	);

@@ -109,7 +109,7 @@ export interface IGtiMeta {
   total?: number;
 }
 
-export interface IGtiResponse<T = any> {
+export interface IGtiResponse<T = unknown> {
   data: T;
   meta?: IGtiMeta;
   links?: {
@@ -127,7 +127,7 @@ export interface IGtiObject {
   id: string;
   type: string;
   attributes: IGtiAttributes;
-  relationships?: any;
+  relationships?: unknown;
   links?: Record<string, string>;
 }
 
@@ -137,10 +137,24 @@ export interface IAnalysisResult {
   attributes: {
     status: 'queued' | 'in-progress' | 'completed';
     stats?: Record<string, number>;
-    results?: any;
+    results?: unknown;
     date?: number;
   };
-  meta?: any;
+  meta?: {
+    file_info?: {
+      sha256?: string;
+      md5?: string;
+      sha1?: string;
+      size?: number;
+      [key: string]: unknown;
+    };
+    url_info?: {
+      url?: string;
+      id?: string;
+      [key: string]: unknown;
+    };
+    [key: string]: unknown;
+  };
 }
 
 export interface IScanOptions {
@@ -158,7 +172,7 @@ export interface IPaginationOptions {
 export interface IRequestOptions {
   method: 'GET' | 'POST' | 'PATCH' | 'DELETE' | 'PUT';
   endpoint: string;
-  body?: any;
+  body?: unknown;
   qs?: Record<string, string | number | boolean | string[]>;
   headers?: Record<string, string>;
   useGtiBase?: boolean;

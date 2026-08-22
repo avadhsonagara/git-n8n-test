@@ -54,7 +54,7 @@ export async function execute(this: IExecuteFunctions, i: number): Promise<INode
 		Resource.RsAlert,
 	)) as IDataObject;
 
-	return this.helpers.constructExecutionMetaData(this.helpers.returnJsonArray(response as any), {
+	return this.helpers.constructExecutionMetaData(this.helpers.returnJsonArray(response), {
 		itemData: { item: i },
 	});
 }
