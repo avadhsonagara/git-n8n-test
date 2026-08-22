@@ -1,6 +1,6 @@
 {
   "name": "n8n-nodes-test-avadh",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "n8n Community Node for Google Threat Intelligence (VirusTotal Enterprise) — IOC lookup, file/URL scanning, relationships, behaviour analysis, alerts, ASM, DTM, findings, vulnerabilities and more.",
   "license": "MIT",
   "publishConfig": {
